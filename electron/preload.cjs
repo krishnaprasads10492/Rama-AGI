@@ -843,6 +843,21 @@ const RAMA_API = {
     // Read-only. `what` is a key ('profile' | 'funds' | 'holdings' | 'positions' | 'orders' |
     // 'trades'), never a path — the main process refuses anything it does not recognise.
     account:       (accountId, what)     => ipcRenderer.invoke('kiteSession:account', { accountId, what }),
+    // Live prices (Section 214). The window sends SYMBOLS; the main process resolves the tokens.
+    tickerStart:   (accountId, instruments, mode) => ipcRenderer.invoke('kiteSession:ticker-start', { accountId, instruments, mode }),
+    tickerStop:    ()                    => ipcRenderer.invoke('kiteSession:ticker-stop'),
+    tickerStatus:  ()                    => ipcRenderer.invoke('kiteSession:ticker-status'),
+    // Returns an unsubscribe function, the same shape as system.streamMetrics.
+    onTicks: (cb) => {
+      const ticks = (_e, data) => cb({ type: 'ticks', data });
+      const status = (_e, data) => cb({ type: 'status', data });
+      ipcRenderer.on('kite:ticks', ticks);
+      ipcRenderer.on('kite:ticker-status', status);
+      return () => {
+        ipcRenderer.removeListener('kite:ticks', ticks);
+        ipcRenderer.removeListener('kite:ticker-status', status);
+      };
+    },
   },
   brokerAccounts: {
     list:               ()     => ipcRenderer.invoke('brokerAccounts:list'),

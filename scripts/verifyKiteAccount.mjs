@@ -139,6 +139,41 @@ check('no console.log', !/console\.log/.test(jsx + fs.readFileSync(path.join(ROO
 const sm = fs.readFileSync(path.join(ROOT, 'src/pages/StockMind/StockMind.jsx'), 'utf8');
 check('StockMind mounts the panel on the YOUR BOOK tab', /tab === 'book' && <KiteAccount currentUser=\{currentUser\} \/>/.test(sm));
 
+// ─── The LIVE control (Section 214) ──────────────────────────────────────────────────────────────
+// Kept in this suite because it SHARES the money helpers: a live price must read exactly as the
+// account panel's does, dash-for-missing included, and testing them apart would let them drift.
+console.warn('\n  -- the LIVE control --');
+const L = await import(new URL('../src/pages/StockMind/kiteLiveModel.js', import.meta.url).href);
+check('no account: says where to add one', /Broker accounts/.test(L.whyCannotGoLive({ account: null, symbol: 'X' })));
+check('no session: says to log in', /Log in/.test(L.whyCannotGoLive({ account: { session: { state: 'none' } }, symbol: 'X' })));
+check('an EXPIRED session is not live either', /Log in/.test(L.whyCannotGoLive({ account: { session: { state: 'expired' } }, symbol: 'X' })));
+check('no symbol: says to choose one', /Choose an instrument/.test(L.whyCannotGoLive({ account: { session: { state: 'live' } }, symbol: '  ' })));
+check('everything present: no reason, so it may start', L.whyCannotGoLive({ account: { session: { state: 'live' } }, symbol: 'INFY' }) === null);
+const empty = L.liveLine(null);
+check('a price that has not arrived is a DASH, never ₹0.00', empty.price === '—' && empty.change === '—', JSON.stringify(empty));
+const up = L.liveLine({ lastPrice: 2500.5, changePct: 1.25 });
+check('a live price uses the same formatting as the account panel', up.price === m.rupees(2500.5) && up.change === '+1.25%' && up.tone === 'good');
+check('a tick with no change percentage shows a dash for it', L.liveLine({ lastPrice: 10, changePct: null }).change === '—');
+check('a tick matches its instrument by resolved key', L.isFor({ key: 'NSE:INFY' }, 'infy', 'nse') === true);
+check('and never another instrument', L.isFor({ key: 'NSE:INFY' }, 'TCS', 'NSE') === false);
+check('nor the same symbol on another exchange', L.isFor({ key: 'NSE:INFY' }, 'INFY', 'BSE') === false);
+check('a tick with no key matches nothing', L.isFor({ lastPrice: 1 }, 'INFY', 'NSE') === false);
+check('frame age: nothing yet is null', L.ageText(null) === null);
+check('frame age in seconds', L.ageText(1000, 11000) === '10s ago' && L.ageText(1000, 1500) === 'just now');
+check('every ticker state has a label', ['idle', 'connecting', 'live', 'reconnecting', 'stopped'].every((s) => !!L.STATE_LABEL[s]));
+
+const liveJsx = fs.readFileSync(path.join(ROOT, 'src/pages/StockMind/KiteLive.jsx'), 'utf8');
+const liveCode = liveJsx.split('\n').filter((l) => !/^\s*(\/\/|\*|\/\*|\{\/\*)/.test(l)).join('\n');
+check('LIVE starts only from a click — no start call outside the toggle handler',
+  (liveCode.match(/tickerStart\(/g) || []).length === 1 && /const toggle = async/.test(liveCode));
+check('it stops the ticker when the instrument changes or the page closes',
+  /useEffect\(\(\) => \(\) => \{[\s\S]{0,300}tickerStop\(\)[\s\S]{0,40}\}, \[symbol, exchange, allowed\]\)/.test(liveCode));
+check('it unsubscribes its listener', /return window\.rama\.kiteSession\.onTicks\(/.test(liveCode));
+check('on mount it ASKS whether a ticker is already running rather than assuming OFF',
+  /await window\.rama\.kiteSession\.tickerStatus\(\)/.test(liveCode));
+check('it never names an order action', !/placeOrder|cancelOrder|\/orders\/regular|transaction_type/.test(liveCode));
+check('StockMind mounts LIVE beside Kite fetch', /<KiteLive currentUser=\{currentUser\} symbol=\{sym\} exchange=\{exchange\} \/>/.test(sm));
+
 console.warn(`\n${'='.repeat(62)}`);
 if (failures.length === 0) console.warn(`  ${passed} passed, 0 failed`);
 else { console.error(`  ${passed} passed, ${failures.length} failed`); failures.forEach((f) => console.error(`    - ${f}`)); }

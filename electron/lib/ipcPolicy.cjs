@@ -205,6 +205,11 @@ const POLICY = Object.freeze({
   // Read-only account data (Section 213). `self` like its three siblings: the handler delegates to
   // the module's own `gated(...)`, which checks `brokers.accounts.write` before anything runs.
   'kiteSession:account': 'self',
+  // The live ticker (Section 214). `self` like every kiteSession channel: the module's own
+  // `gated(...)` checks `brokers.accounts.write` before the handler runs.
+  'kiteSession:ticker-start': 'self',
+  'kiteSession:ticker-status': 'self',
+  'kiteSession:ticker-stop': 'self',
   'kiteSession:fetch-bars': 'self',
   'kiteSession:login-complete': 'self',
   'kiteSession:login-start': 'self',

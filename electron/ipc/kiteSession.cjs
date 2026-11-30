@@ -22,6 +22,7 @@ const principalBinding = require('../lib/principalBinding.cjs');
 const ipcGate = require('../lib/ipcGate.cjs');
 const accounts = require('../lib/brokerAccounts.cjs');
 const kite = require('../lib/kiteClient.cjs');
+const kiteTicker = require('../lib/kiteTicker.cjs');
 
 const PENDING_TTL_MS = 10 * 60 * 1000;
 const CAP = 'brokers.accounts.write';
@@ -43,6 +44,9 @@ function defaults() {
     },
     openExternal: async (url) => { await require('electron').shell.openExternal(url); },
     importBars: (body) => require('./marketIntel.cjs').postPath('/store/import', body, { timeout: 180000 }),
+    // The runtime's own WebSocket (Section 214.1): Electron 44 runs Node 24, which has it built in.
+    // Injected so the suite can drive the channel with a fake and no network.
+    WebSocket: globalThis.WebSocket,
   };
 }
 
@@ -53,13 +57,20 @@ function register(ipcMain, injected = {}) {
   const pending = new Map();          // accountId -> { state, at }
   const busy = new Set();             // accountId with a fetch running
 
+  // The event is passed as a SECOND argument, additively (Section 214): every existing handler takes
+  // one parameter and ignores it, and the ticker needs it to push only to the window that asked.
   const gated = (fn) => async (e, body) => {
     const denied = ipcGate.denyEvent(e, CAP);
     if (denied) return denied;
     if (!d.unlocked()) return { ok: false, error: 'The store is locked. Sign in again.' };
-    try { return await fn(body || {}); }
-    catch (err) { return { ok: false, error: err.message }; }
+    try { return await fn(body || {}, e); }
+    catch (err) { return { ok: false, error: kiteTicker.redact(err.message) }; }
   };
+
+  // ─── The live ticker (Section 214): one per installation, pushed to the window that started it ─
+  let ticker = null;
+  let tickerSymbols = new Map();      // token -> 'NSE:INFY', so the window can label what it sees
+  const stopTicker = (why) => { if (ticker) { ticker.stop(why); ticker = null; } };
 
   const kiteAccount = (id) => {
     const c = accounts.credentialsFor(d.store, String(id || ''));
@@ -125,8 +136,67 @@ function register(ipcMain, injected = {}) {
     return { ok: true, what, data: r.data };
   }));
 
+  /**
+   * Start live prices for a watchlist (Section 214).
+   *
+   * The window sends SYMBOLS, never instrument tokens: each is resolved here through the same
+   * last-price lookup `fetch-bars` uses, so a window cannot subscribe to a token it was never shown
+   * the name of. Ticks are pushed to `e.sender` only — the window that asked — never broadcast.
+   */
+  ipcMain.handle('kiteSession:ticker-start', gated(async (body, e) => {
+    const id = String(body.accountId || '');
+    const a = kiteAccount(id);
+    if (a.error) return { ok: false, error: a.error };
+    const live = accounts.liveSession(d.store, id, d.now());
+    if (!live) return { ok: false, error: 'The Kite session has ended. Log in again to see live prices.' };
+    if (typeof d.WebSocket !== 'function') return { ok: false, error: 'This runtime has no WebSocket support.' };
+
+    const wanted = Array.isArray(body.instruments) ? body.instruments.slice(0, kiteTicker.MAX_TOKENS + 1) : [];
+    if (wanted.length === 0) return { ok: false, error: 'Choose at least one instrument to watch.' };
+    if (wanted.length > kiteTicker.MAX_TOKENS) return { ok: false, error: `At most ${kiteTicker.MAX_TOKENS} instruments can be watched at once.` };
+
+    const symbols = new Map();
+    for (const w of wanted) {
+      const r = await kite.resolveToken(d.http, live, String(w && w.symbol || ''), String(w && w.exchange || 'NSE'), { sleep: d.sleep, now: d.now });
+      if (!r.ok) return { ok: false, error: `${String(w && w.symbol || '').slice(0, 30)}: ${r.message}` };
+      symbols.set(r.instrumentToken, r.key);
+    }
+
+    stopTicker('replaced by a new watchlist');
+    const sender = e && e.sender;
+    const push = (channel, payload) => {
+      try { if (sender && !sender.isDestroyed()) sender.send(channel, payload); } catch { /* window gone */ }
+    };
+    tickerSymbols = symbols;
+    ticker = kiteTicker.createTicker({
+      WebSocket: d.WebSocket,
+      apiKey: live.apiKey,
+      accessToken: live.accessToken,
+      // Asked before every reconnect, so a token that died at 06:00 IST stops the ticker.
+      isLive: () => !!accounts.liveSession(d.store, id, d.now()),
+      onTicks: (ticks) => push('kite:ticks', ticks.map((t) => ({ ...t, key: tickerSymbols.get(t.token) || null }))),
+      onStatus: (s) => push('kite:ticker-status', s),
+    });
+    const mode = ['ltp', 'quote', 'full'].includes(body.mode) ? body.mode : 'quote';
+    const started = ticker.start([...symbols.keys()], mode);
+    if (!started.ok) { ticker = null; return started; }
+    return { ok: true, status: started.status, instruments: [...symbols.entries()].map(([token, key]) => ({ token, key })) };
+  }));
+
+  ipcMain.handle('kiteSession:ticker-stop', gated(async () => {
+    stopTicker('stopped by master');
+    return { ok: true };
+  }));
+
+  ipcMain.handle('kiteSession:ticker-status', gated(async () => (
+    { ok: true, status: ticker ? ticker.status() : { state: 'idle', tokens: [], mode: null, failures: 0, lastFrameAt: null, reason: null } }
+  )));
+
   ipcMain.handle('kiteSession:logout', gated(async (body) => {
     const id = String(body.accountId || '');
+    // Logging out invalidates the token the ticker is holding, so the ticker goes first rather than
+    // discovering it on its next reconnect.
+    stopTicker('logged out of Kite');
     const live = accounts.liveSession(d.store, id, d.now());
     let remote = 'not-needed';
     if (live) {

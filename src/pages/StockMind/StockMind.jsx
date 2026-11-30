@@ -10,6 +10,7 @@ import EvolvePanel from './EvolvePanel.jsx';
 import EngineSetup from './EngineSetup.jsx';
 import KiteFetch from './KiteFetch.jsx';
 import KiteAccount from './KiteAccount.jsx';
+import KiteLive from './KiteLive.jsx';
 import DatasetPanel, { SnapshotBanner } from './DatasetPanel.jsx';
 import { createSequence, isUnsaved, unsavedBadge, LABELS, TIPS } from './datasetModel.js';
 import HelpPanel from './HelpPanel.jsx';
@@ -806,6 +807,8 @@ override where an unlisted ticker should be looked up.">
             <InfoTip id="fetchProvider" />
             <KiteFetch currentUser={currentUser} symbol={sym} exchange={exchange} interval={barInterval}
                        fromDate={fromDate} toDate={toDate} onDone={() => loadBars(false)} />
+            {/* Live price from Zerodha's WebSocket (Section 214). A view only: nothing is stored. */}
+            <KiteLive currentUser={currentUser} symbol={sym} exchange={exchange} />
             <button className="btn" disabled={!canView || !bars.length || !!viewDataset}
                     onClick={() => setDsMode(dsMode === 'save' ? null : 'save')}
                     title={viewDataset ? 'This is already a saved dataset.' : TIPS.save}>

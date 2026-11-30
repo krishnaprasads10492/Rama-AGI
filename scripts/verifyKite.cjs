@@ -418,15 +418,27 @@ const candle = (iso, o, h, l, c, v = 1000) => [iso, o, h, l, c, v];
   };
   const http = recorder((rec, i) => httpScript(rec, i));
   const handlers = new Map();
+  // A FAKE SOCKET, ALWAYS. register() falls back to the runtime's own WebSocket, so a suite that
+  // forgot to inject this would open a real connection to Zerodha on every run.
+  const sockets = [];
+  class FakeWS {
+    constructor(url) { this.url = url; this.sent = []; this.readyState = 0; this.closed = false; sockets.push(this); }
+    send(m) { this.sent.push(m); }
+    close() { if (this.closed) return; this.closed = true; this.readyState = 3; if (this.onclose) this.onclose({ code: 1000 }); }
+    open() { this.readyState = 1; if (this.onopen) this.onopen(); }
+  }
   ipc.register({ handle: (ch, fn) => handlers.set(ch, fn) }, {
+    WebSocket: FakeWS,
     store, http, unlocked: () => true, now: clkI.now, sleep: clkI.sleep, self: () => SELF,
     openExternal: async (url) => { opened.push(url); },
     importBars: async (body) => { imports.push(body); return { ok: true, data: { ok: true, imported: body.bars.length, bars: body.bars.length, firstBar: body.bars[0].date, lastBar: body.bars[body.bars.length - 1].date } }; },
   });
-  // FIVE since Section 213 added the read-only account channel. The count is pinned deliberately:
-  // a new Kite channel appearing without a row here is exactly what this should catch.
-  check('five channels', handlers.size === 5, [...handlers.keys()].join());
-  check('and the fifth is the read-only account one', handlers.has('kiteSession:account'), [...handlers.keys()].join());
+  // EIGHT: five through Section 213, and the three ticker channels of Section 214. The count is pinned
+  // deliberately — a new Kite channel appearing without a row here is exactly what this should catch.
+  check('eight channels', handlers.size === 8, [...handlers.keys()].join());
+  check('including the read-only account one', handlers.has('kiteSession:account'), [...handlers.keys()].join());
+  check('and the three ticker channels', ['ticker-start', 'ticker-stop', 'ticker-status'].every((c) => handlers.has(`kiteSession:${c}`)),
+    [...handlers.keys()].join());
 
   const pOf = {};
   principalBinding.useAuth({
@@ -566,6 +578,63 @@ const candle = (iso, o, h, l, c, v = 1000) => [iso, o, h, l, c, v];
   const expiredFetch = await call('fetch-bars', W.sa, { accountId: id, symbol: 'RELIANCE', exchange: 'NSE', interval: '1d' });
   check('a fetch after expiry asks for a login and calls nothing', expiredFetch.needsLogin === true && http.calls.length === beforeExp);
   clkI.t = Date.parse('2026-10-19T04:00:00Z');
+
+  // ═══ the ticker channels (Section 214) ═════════════════════════════════════════════════════════
+  {
+    const pushed = [];
+    const win = { sender: { id: W.sa.sender.id, isDestroyed: () => false, send: (ch, p) => pushed.push({ ch, p }) } };
+    httpScript = (rec) => (rec.path === '/quote/ltp' ? okJson({ [rec.query.i]: { instrument_token: 738561 } }) : okJson({}));
+    for (const [who, w] of Object.entries({ anonymous: nobody, guest: W.guest, viewer: W.viewer, operator: W.operator, admin: W.admin })) {
+      for (const ch of ['ticker-start', 'ticker-stop', 'ticker-status']) {
+        const r = await call(ch, w, { accountId: id, instruments: [{ symbol: 'RELIANCE', exchange: 'NSE' }] });
+        check(`${who} is refused ${ch}`, r.ok === false);
+      }
+    }
+    check('no socket was opened for any refused caller', sockets.length === 0);
+
+    const before = http.calls.length;
+    check('a start with nothing to watch is refused', (await call('ticker-start', win, { accountId: id, instruments: [] })).ok === false);
+    const tooMany = Array.from({ length: 51 }, (_, i) => ({ symbol: `S${i}`, exchange: 'NSE' }));
+    check('more than 50 instruments is refused BEFORE any lookup', (await call('ticker-start', win, { accountId: id, instruments: tooMany })).ok === false
+      && http.calls.length === before);
+    check('a hostile symbol is refused', (await call('ticker-start', win, { accountId: id, instruments: [{ symbol: 'A;B', exchange: 'NSE' }] })).ok === false);
+    check('and none of those opened a socket', sockets.length === 0);
+
+    const st = keep(await handlers.get('kiteSession:ticker-start')(win, { accountId: id, instruments: [{ symbol: 'reliance', exchange: 'NSE' }] }));
+    check('a valid start succeeds', st.ok === true, JSON.stringify(st).slice(0, 200));
+    check('the symbol was resolved through the last-price lookup', http.calls.slice(before).some((c) => c.path === '/quote/ltp'));
+    check('exactly one socket opened, to ws.kite.trade', sockets.length === 1 && new URL(sockets[0].url).host === 'ws.kite.trade');
+    check('the reply maps the token back to its symbol', st.instruments && st.instruments[0].token === 738561 && st.instruments[0].key === 'NSE:RELIANCE',
+      JSON.stringify(st.instruments));
+
+    sockets[0].open();
+    const tick = Buffer.alloc(12);
+    tick.writeInt16BE(1, 0); tick.writeInt16BE(8, 2); tick.writeInt32BE(738561, 4); tick.writeInt32BE(250050, 8);
+    sockets[0].onmessage({ data: tick.buffer.slice(tick.byteOffset, tick.byteOffset + tick.byteLength) });
+    await new Promise((r) => setTimeout(r, 400));
+    const tickPush = pushed.find((x) => x.ch === 'kite:ticks');
+    check('a tick reaches the window that asked', !!tickPush, JSON.stringify(pushed.map((x) => x.ch)));
+    check('labelled with its symbol and priced in rupees', tickPush && tickPush.p[0].key === 'NSE:RELIANCE' && tickPush.p[0].lastPrice === 2500.5,
+      JSON.stringify(tickPush && tickPush.p));
+    check('status changes are pushed too', pushed.some((x) => x.ch === 'kite:ticker-status' && x.p.state === 'live'));
+    check('nothing pushed carries the access token', !JSON.stringify(pushed).includes(TOKEN));
+    check('the status channel reports live', (await call('ticker-status', W.sa, {})).status.state === 'live');
+
+    const st2 = await handlers.get('kiteSession:ticker-start')(win, { accountId: id, instruments: [{ symbol: 'INFY', exchange: 'NSE' }] });
+    check('a second start REPLACES the first: one ticker per installation', st2.ok === true && sockets[0].closed === true && sockets.length === 2);
+    sockets[1].open();
+
+    const stop = await call('ticker-stop', W.sa, {});
+    check('stop closes the socket', stop.ok === true && sockets[1].closed === true);
+    check('and the status is idle again', (await call('ticker-status', W.sa, {})).status.state === 'idle');
+
+    await handlers.get('kiteSession:ticker-start')(win, { accountId: id, instruments: [{ symbol: 'RELIANCE', exchange: 'NSE' }] });
+    sockets[2].open();
+    await call('logout', W.sa, { accountId: id });
+    check('LOGOUT stops the ticker, since the token it holds is now dead', sockets[2].closed === true);
+    check('and starting without a session is refused', (await call('ticker-start', win, { accountId: id, instruments: [{ symbol: 'RELIANCE', exchange: 'NSE' }] })).ok === false
+      && sockets.length === 3);
+  }
 
   // logout
   httpScript = (rec) => (rec.path === '/session/token' && rec.method === 'POST' ? okJson({ access_token: TOKEN, user_id: 'AB1234' }) : rec.method === 'DELETE' ? okJson(true) : okJson({}));
