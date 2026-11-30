@@ -1059,6 +1059,17 @@ function registerLocalUpdate(ipcMain) {
   const updateContext = () => ({
     packaged: app.isPackaged,
     appPath:  (() => { try { return app.getAppPath(); } catch { return null; } })(),
+    // I18: the ONLY interpreter an update may install into is Rāma's own virtualenv. Injected for
+    // the same reason as the two above — the library stays testable without an Electron runtime —
+    // and `null` is a safe answer, because `pipInterpreter` then reports and skips rather than
+    // falling back to master's system Python, which is what it used to do.
+    venvPython: (() => {
+      try {
+        return require('./lib/engineBootstrap.cjs').layout({
+          userData: app.getPath('userData'), backendPath: '', platform: process.platform,
+        }).venvPython;
+      } catch { return null; }
+    })(),
   });
 
   ipcMain.handle('update:check', async (_e, { repoPath } = {}) => {

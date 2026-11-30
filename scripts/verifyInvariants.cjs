@@ -462,6 +462,8 @@ const PROPOSE = 'electron/lib/proposals.cjs';
 const HTTP    = 'electron/lib/http.cjs';
 const ORCH    = 'electron/resourceOrchestrator.cjs';
 const RELEASE = 'electron/lib/releaseChannel.cjs';
+const BOOTSTRAP   = 'electron/lib/engineBootstrap.cjs';
+const LOCALUPDATE = 'electron/lib/localUpdateEngine.cjs';
 const CAPS    = 'shared/capabilities.json';
 const REGISTRY = 'src/config/registry.js';
 const SRVAUTH = 'server/routes/auth.cjs';
@@ -1062,6 +1064,150 @@ const INVARIANTS = [
     },
   },
   {
+    /**
+     * I18 — nothing is installed on master's system, ever (Section 209).
+     *
+     * THE RULE'S LINE IS NOT "PYTHON OR NOT PYTHON", it is whether a write lands inside Rāma's own
+     * folder or out in master's system. `engineBootstrap.run` creating a virtualenv under
+     * `<userData>/python-env` and pip-installing into it is allowed — that is Rāma's folder.
+     * `installPython` running winget, and `pip install` against the interpreter on PATH, are not.
+     *
+     * WHAT THIS ROW CAUGHT WHEN IT WAS WRITTEN: `localUpdateEngine` was handing the bare system
+     * interpreter to `pip install -r requirements.txt` on every update whose requirements changed,
+     * with no prompt. The prose invariant had been violated by code I had not read, which is the
+     * whole argument for mechanising it rather than trusting the sentence.
+     */
+    id: 'I18',
+    title: 'Rāma installs nothing on master\u2019s system; only its own folder is written to',
+    files: [BOOTSTRAP, LOCALUPDATE],
+    check(root, r) {
+      const boot = viewOf(root, BOOTSTRAP);
+      if (!boot) { r.fail(`${BOOTSTRAP} is missing`); return; }
+
+      // ── 1. The one legitimate installer stays master-initiated ──────────────────────────────
+      // `run` is the automatic path (a button that builds the environment); `installPython` changes
+      // the machine. The module's own docblock has always said run must not start it. Now it breaks.
+      const runBody = bodyOf(boot.code, 'async function run');
+      r.check('engineBootstrap.run exists to be checked', !!runBody, String(runBody && runBody.length));
+      r.check('run() never calls installPython', !!runBody && !/installPython\s*\(/.test(runBody));
+
+      const installBody = bodyOf(boot.code, 'async function installPython');
+      r.check('installPython still exists, i.e. the capability was not removed to pass this row',
+        !!installBody);
+
+      // ── 2. Nothing automatic may reach it ───────────────────────────────────────────────────
+      const callers = walkShipped(root).filter((f) => {
+        const v = viewOf(root, f);
+        return v && f !== BOOTSTRAP && /installPython\s*\(/.test(v.code);
+      });
+      r.check('installPython is called from at most the IPC handler and the button it belongs to',
+        callers.length <= 2, callers.join(', '));
+
+      /**
+       * EVERY CALL SITE MUST BE BOUND TO A MASTER GESTURE — an `onClick` in the renderer, or an
+       * `ipcMain.handle` in the main process.
+       *
+       * THE FIRST VERSION OF THIS CHECK WAS A FALSE ALARM, and the shape is the one this project
+       * keeps paying for: it asked whether the FILE contained a timer, and `EngineSetup.jsx` polls
+       * the setup state every two seconds, so it reported a scheduled install that does not exist.
+       * The adjacency was in the detector rather than the assertion, which makes it noisier but no
+       * more correct — a row that cries wolf gets disabled, and then enforces nothing.
+       */
+      const unbound = [];
+      for (const f of callers) {
+        const v = viewOf(root, f);
+        const handlerFile = /ipcMain\.handle/.test(v.code);
+        v.code.split(/\r?\n/).forEach((line, i) => {
+          if (!/installPython\s*\(/.test(line)) return;
+          if (/onClick|onSubmit/.test(line)) return;        // a gesture in the renderer
+          if (handlerFile) return;                          // inside the main-process IPC surface
+          unbound.push(`${f}:${i + 1}`);
+        });
+      }
+      r.check('every installPython call sits behind a gesture or an IPC handler',
+        unbound.length === 0, unbound.join(', '));
+
+      // And it may never be the thing a timer fires. This targets the call being INSIDE a timer
+      // expression, not the file merely having one.
+      const inTimer = walkShipped(root).filter((f) => {
+        const v = viewOf(root, f);
+        if (!v) return false;
+        return /set(?:Interval|Timeout)\s*\([^;]{0,400}installPython/.test(v.code)
+          || /sched\.register\s*\(\{[^}]{0,400}installPython/.test(v.code);
+      });
+      r.check('no timer and no scheduled task fires installPython', inTimer.length === 0, inTimer.join(', '));
+
+      // The handler is capability-gated, so even master's own click is checked against his tier.
+      // `.raw`, because the channel name and the capability are STRING CONTENTS, which both the
+      // `code` and `nc` views blank out — two failing attempts established that before this one.
+      const setupIpc = viewOf(root, 'electron/ipc/engineSetup.cjs');
+      r.check('the install-python channel is capability-gated',
+        !!setupIpc && /engineSetup:install-python'\s*,\s*gated\(\s*'stockmind\.config'/.test(setupIpc.raw));
+
+      // ── 3. No system package manager is invoked outside that one function ───────────────────
+      // Matched as an EXECUTABLE being run, not as a word: the remedy strings legitimately mention
+      // winget and apt to tell master what to type, and a row that banned the word would have
+      // forced those sentences out and taught nothing.
+      //
+      // MATCHED AGAINST `.raw`, AND THE FIRST VERSION WAS NOT. Both of these look for the name of
+      // an executable, which is STRING CONTENT, and the `code` and `nc` views blank string
+      // contents out — so the checks were unfalsifiable and two mutations walked straight past
+      // them. `.raw` can in principle match a commented-out line; that is the right trade here,
+      // because a false alarm on a comment is visible while a check that can never fail is not.
+      const MANAGERS = /(?:exec|spawn|spawnSync|execFile|execSync|runStreamed)\s*\(\s*['"`](winget|choco|chocolatey|scoop|apt|apt-get|brew|msiexec|dnf|yum|pacman)['"`]/;
+      const offenders = walkShipped(root).filter((f) => {
+        const v = viewOf(root, f);
+        if (!v) return false;
+        if (f === BOOTSTRAP) return false;          // where the master-initiated installer lives
+        return MANAGERS.test(v.raw);
+      });
+      r.check('no shipped module outside engineBootstrap runs a system package manager',
+        offenders.length === 0, offenders.join(', '));
+
+      // A global npm install is the same act by another route.
+      const globals = walkShipped(root).filter((f) => {
+        const v = viewOf(root, f);
+        return v && /\[\s*'install'\s*,\s*'(?:-g|--global)'|'(?:-g|--global)'\s*,/.test(v.raw)
+          && /npm/i.test(v.raw);
+      });
+      r.check('nothing installs an npm package globally', globals.length === 0, globals.join(', '));
+
+      // ── 4. An update may only pip-install into Rāma's own virtualenv ────────────────────────
+      const lu = viewOf(root, LOCALUPDATE);
+      if (!lu) { r.fail(`${LOCALUPDATE} is missing`); return; }
+      r.check('the update engine no longer passes the bare system interpreter to pip',
+        !/\bpythonBin,\s*$|\bpythonBin,\s*\n\s*\['-m',\s*'pip'/m.test(lu.code)
+        && !/runStreamed\(\s*pythonBin/.test(lu.code));
+
+      // BEHAVIOURAL, not textual: the decision is a function, so it is called.
+      let engine = null;
+      try { engine = require(path.join(root, LOCALUPDATE)); } catch { /* reported below */ }
+      r.check('the update engine loads', !!engine);
+      if (engine && typeof engine.pipInterpreter === 'function') {
+        const none = engine.pipInterpreter({ venvPython: null, exists: () => false });
+        r.check('with no virtualenv, pip is REFUSED rather than aimed at the system Python',
+          none.ok === false, JSON.stringify(none));
+        r.check('and the refusal says Rāma will not install into the system Python',
+          /does not install into the system Python/i.test(none.reason || ''), none.reason);
+
+        const missing = engine.pipInterpreter({ venvPython: 'C:/nope/python.exe', exists: () => false });
+        r.check('a venv path that does not exist is also refused', missing.ok === false);
+
+        const good = engine.pipInterpreter({ venvPython: 'C:/ud/python-env/Scripts/python.exe', exists: () => true });
+        r.check('an existing virtualenv IS accepted, so the capability still works',
+          good.ok === true && /python-env/.test(good.python || ''), JSON.stringify(good));
+        r.check('and the accepted interpreter is never the bare system one',
+          good.python !== engine.pythonBin, String(good.python));
+      } else {
+        r.fail('localUpdateEngine.pipInterpreter is missing, so I18 has no enforced decision point');
+      }
+
+      r.residual('this proves Rāma never STARTS an install. It cannot prove the author of a future '
+        + 'module will route a new installer through one of these shapes, and it says nothing about '
+        + 'master installing things himself, which I18 expressly permits');
+    },
+  },
+  {
     // A NEW ROW, NOT A WIDENING OF I12.
     //
     // I12's text — here and at RAMA_AGI_MASTER_SPEC.md Section 28 — is "no console.log in shipped
@@ -1071,9 +1217,15 @@ const INVARIANTS = [
     // by both `npm run audit` and `verify:covenant`, and both chains run every row in INVARIANTS —
     // so adding a row reaches it and I12 keeps its text.
     //
-    // Whether this should be promoted to a numbered invariant I18 in Section 28 is RAISED FOR
-    // MASTER, not taken. Until he decides, the id is the string `I-SECRETS`, which cannot be
-    // mistaken for a numbered invariant.
+    // Whether this should be promoted to a numbered invariant in Section 28 is RAISED FOR MASTER,
+    // not taken. Until he decides, the id is the string `I-SECRETS`, which cannot be mistaken for
+    // a numbered invariant.
+    //
+    // NOTE ON THE NUMBER: this comment used to propose `I18`. That number is now TAKEN — Section
+    // 209 assigned it to "Rāma installs nothing on master's system" on master's explicit
+    // instruction. If the credential scan is ever promoted it becomes I19. Left as a correction
+    // rather than a silent edit, because a stale reservation is exactly how two invariants end up
+    // sharing a number and one of them quietly stops being enforced.
     id: 'I-SECRETS',
     title: 'no real-looking credential in shipped or scripted source',
     files: ['.env.example', '.gitignore'],

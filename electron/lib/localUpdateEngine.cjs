@@ -43,7 +43,45 @@ const path = require('path');
 // bare `pip`, because a bare `pip` on PATH can belong to a different interpreter than the one the
 // backend actually runs under — the install would succeed and the backend still would not have the
 // package. Going through `-m` makes that mismatch impossible by construction (Section 80).
+/**
+ * The bare system interpreter. KEPT EXPORTED, AND NO LONGER USED TO INSTALL ANYTHING (I18).
+ *
+ * This was handed to `pip install -r requirements.txt` during a local update, which installed
+ * packages into MASTER'S SYSTEM PYTHON — an install on his machine, performed by Rāma, with no
+ * prompt. I18 forbids that outright. It was also broken in practice: on a machine whose `python`
+ * is 3.14, the pinned numpy has no wheel, so pip would try to COMPILE IT FROM SOURCE and fail
+ * after having already written other packages into his site-packages.
+ *
+ * It stays exported because I11 forbids removing a capability and a suite pins its value; what
+ * changed is that nothing here installs with it. `pipInterpreter` below decides the target.
+ */
 const pythonBin = process.platform === 'win32' ? 'python' : 'python3';
+
+/**
+ * Which interpreter may receive `pip install`, if any.
+ *
+ * ONLY RĀMA'S OWN VIRTUALENV QUALIFIES. I18's line is not "Python" versus "not Python", it is
+ * whether the write lands inside Rāma's own folder or out in master's system. The venv under
+ * `<userData>/python-env` is Rāma's; the interpreter on PATH is master's.
+ *
+ * Returns a REASON rather than a fallback when there is no venv, because silently falling back to
+ * the system interpreter is precisely the behaviour this replaces.
+ *
+ * @param {{venvPython:string|null, exists?:Function}} opts
+ * @returns {{ok:boolean, python?:string, reason?:string}}
+ */
+function pipInterpreter({ venvPython, exists } = {}) {
+  const there = typeof exists === 'function' ? exists : ((p) => require('fs').existsSync(p));
+  if (typeof venvPython === 'string' && venvPython !== '' && there(venvPython)) {
+    return { ok: true, python: venvPython };
+  }
+  return {
+    ok: false,
+    reason: 'requirements.txt changed, but StockMind has no engine environment on this machine, '
+      + 'and Rāma does not install into the system Python. Set the engine up from '
+      + 'StockMind > ENGINE, then pull again',
+  };
+}
 
 /**
  * Which domain does a changed path belong to? Mirrors start.cjs's
@@ -179,7 +217,7 @@ const npmBin = process.platform === 'win32' ? 'npm.cmd' : 'npm';
  * @returns {Promise<object>} outcome — never restarts/reloads anything itself.
  */
 async function pullBuildApply({ repoPath, force = false, onLog = () => {},
-  packaged = false, appPath = null } = {}) {
+  packaged = false, appPath = null, venvPython = null } = {}) {
   if (!repoPath) return { ok: false, error: 'repoPath is required' };
 
   const target = resolveTarget({ repoPath, packaged, appPath });
@@ -266,19 +304,27 @@ async function pullBuildApply({ repoPath, force = false, onLog = () => {},
         + 'instance, so its dependencies were left alone';
       onLog(`Skipping pip install — ${pipSkippedReason}.\n`);
     } else {
-      onLog(`ai_backend/requirements.txt changed — running ${pythonBin} -m pip install...\n`);
-      const res = await runStreamed(
-        pythonBin,
-        ['-m', 'pip', 'install', '-r', path.join('ai_backend', 'requirements.txt')],
-        { cwd: repoPath }, onLog);
-      pipRan = true;
-      if (!res.ok) {
-        return {
-          ok: false,
-          error: `pip install failed${res.error ? `: ${res.error}` : ''}`
-            + ` — StockMind's engine may not start until its dependencies are installed`,
-          fromHead: beforeHead, toHead: afterHead, domains: [...domains], ...target,
-        };
+      // I18: only Rāma's own virtualenv may be written to. No venv means REPORT AND STOP, not
+      // "fall back to whatever `python` means on this machine".
+      const target_py = pipInterpreter({ venvPython });
+      if (!target_py.ok) {
+        pipSkippedReason = target_py.reason;
+        onLog(`Skipping pip install — ${pipSkippedReason}.\n`);
+      } else {
+        onLog(`ai_backend/requirements.txt changed — running ${target_py.python} -m pip install...\n`);
+        const res = await runStreamed(
+          target_py.python,
+          ['-m', 'pip', 'install', '-r', path.join('ai_backend', 'requirements.txt')],
+          { cwd: repoPath }, onLog);
+        pipRan = true;
+        if (!res.ok) {
+          return {
+            ok: false,
+            error: `pip install failed${res.error ? `: ${res.error}` : ''}`
+              + ` — StockMind's engine may not start until its dependencies are installed`,
+            fromHead: beforeHead, toHead: afterHead, domains: [...domains], ...target,
+          };
+        }
       }
     }
   }
@@ -327,4 +373,4 @@ async function pullBuildApply({ repoPath, force = false, onLog = () => {},
   };
 }
 
-module.exports = { checkForUpdates, pullBuildApply, classifyChange, resolveTarget, pythonBin };
+module.exports = { checkForUpdates, pullBuildApply, classifyChange, resolveTarget, pythonBin, pipInterpreter };
