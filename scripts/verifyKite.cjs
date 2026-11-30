@@ -72,35 +72,139 @@ const candle = (iso, o, h, l, c, v = 1000) => [iso, o, h, l, c, v];
   console.warn('\nkite - data only: the allowlist, the login, the session, the candles\n');
 
   // ═══ the allowlist ═════════════════════════════════════════════════════════════════════════════
-  section('NO ORDER PATH, EVER');
+  /**
+   * NO MUTATING PATH, EVER — the claim NARROWED AND RE-ASSERTED, not removed (Section 213).
+   *
+   * It used to read "no order path, ever" and refused every path mentioning orders, trades,
+   * portfolio, positions, holdings or margins. That also refused READING master's own account,
+   * which Section 95 never required: what it forbids is CHANGING anything. On master's D1/D2 the
+   * own-account GETs are now permitted and the guard splits on the METHOD.
+   *
+   * The structural promise is unchanged and is what the rows below still prove: TWO INDEPENDENT
+   * LAYERS, EACH SUFFICIENT ALONE, refuse every mutation.
+   */
+  section('NO MUTATING PATH, EVER');
   const A = kite.assertAllowed;
-  for (const [m, p] of [['POST', '/session/token'], ['DELETE', '/session/token'], ['GET', '/quote/ltp'], ['GET', '/instruments/historical/408065/day'], ['GET', '/instruments/historical/408065/minute'], ['GET', '/instruments/historical/5633/60minute']]) {
-    check(`${m} ${p} is allowed`, A(m, p).ok === true);
-  }
+
+  // ── Allowed: market data, the session, and own-account READS ──────────────────────────────────
   for (const [m, p] of [
-    ['POST', '/orders/regular'], ['POST', '/orders'], ['PUT', '/orders/regular/123'], ['DELETE', '/orders/regular/123'], ['GET', '/orders'], ['GET', '/trades'],
-    ['POST', '/gtt/triggers'], ['POST', '/orders/iceberg'], ['POST', '/basket'], ['GET', '/portfolio/holdings'], ['GET', '/portfolio/positions'], ['PUT', '/portfolio/positions'],
-    ['GET', '/user/margins'], ['GET', '/user/profile'], ['GET', '/quote'], ['GET', '/quote/ohlc'], ['GET', '/instruments'], ['GET', '/instruments/NSE'], ['GET', '/mf/orders'],
-    ['GET', '/session/token'], ['POST', '/quote/ltp'], ['DELETE', '/quote/ltp'], ['POST', '/instruments/historical/408065/day'],
-    ['GET', '/instruments/historical/abc/day'], ['GET', '/instruments/historical/408065/week'], ['GET', '/instruments/historical/408065/day/extra'],
-    ['GET', '/instruments/historical/408065/day/../../orders'], ['GET', '/instruments/historical/1234567890123/day'], ['GET', ''], ['GET', '/'], ['GET', 'orders'],
+    ['POST', '/session/token'], ['DELETE', '/session/token'], ['GET', '/quote/ltp'],
+    ['GET', '/instruments/historical/408065/day'], ['GET', '/instruments/historical/408065/minute'],
+    ['GET', '/instruments/historical/5633/60minute'],
+    // Added in 213. Each is a GET; the same path under any other method is asserted refused below.
+    ['GET', '/user/profile'], ['GET', '/user/margins'], ['GET', '/user/margins/equity'],
+    ['GET', '/user/margins/commodity'], ['GET', '/portfolio/holdings'], ['GET', '/portfolio/positions'],
+    ['GET', '/orders'], ['GET', '/orders/151220000000000'], ['GET', '/orders/151220000000000/trades'],
+    ['GET', '/trades'],
+  ]) {
+    check(`${m} ${p} is allowed`, A(m, p).ok === true, JSON.stringify(A(m, p)));
+  }
+
+  // ── Refused: every mutation, every order-placing endpoint, and every malformed shape ──────────
+  for (const [m, p] of [
+    // Mutations on account paths — the method is what makes these different from the rows above.
+    ['POST', '/orders/regular'], ['POST', '/orders'], ['PUT', '/orders/regular/123'],
+    ['DELETE', '/orders/regular/123'], ['POST', '/orders/iceberg'], ['POST', '/orders/amo'],
+    ['POST', '/orders/co'], ['DELETE', '/orders'], ['PUT', '/orders'],
+    // `PUT /portfolio/positions` CONVERTS a position's product type: a mutation wearing a read's path.
+    ['PUT', '/portfolio/positions'], ['POST', '/portfolio/positions'], ['DELETE', '/portfolio/holdings'],
+    ['POST', '/trades'], ['PUT', '/user/margins'], ['POST', '/user/profile'],
+    // Endpoints that exist only to place or stage orders — refused under ANY method, including GET.
+    ['POST', '/gtt/triggers'], ['GET', '/gtt/triggers'], ['DELETE', '/gtt/triggers/1'],
+    ['POST', '/basket'], ['GET', '/basket'], ['GET', '/mf/orders'], ['POST', '/mf/orders'],
+    // Not needed, so not reachable.
+    ['GET', '/quote'], ['GET', '/quote/ohlc'], ['GET', '/instruments'], ['GET', '/instruments/NSE'],
+    ['GET', '/session/token'], ['POST', '/quote/ltp'], ['DELETE', '/quote/ltp'],
+    ['POST', '/instruments/historical/408065/day'],
+    ['GET', '/instruments/historical/abc/day'], ['GET', '/instruments/historical/408065/week'],
+    ['GET', '/instruments/historical/408065/day/extra'],
+    ['GET', '/instruments/historical/408065/day/../../orders'],
+    ['GET', '/instruments/historical/1234567890123/day'], ['GET', ''], ['GET', '/'], ['GET', 'orders'],
+    // An order id must be bounded and alphanumeric, so neither a traversal nor a blob can ride in.
+    ['GET', '/orders/../../user/profile'], ['GET', '/orders/abc'], ['GET', `/orders/${'9'.repeat(40)}`],
+    ['GET', '/orders/151220000000000/cancel'], ['GET', '/user/margins/futures'],
   ]) {
     check(`${m} ${p || '(empty)'} is refused`, A(m, p).ok === false, JSON.stringify(A(m, p)));
   }
-  // TWO LAYERS, EACH SUFFICIENT ON ITS OWN: the allowlist (nothing else matches) and the order-path pattern.
-  const orderish = [['POST', '/orders/regular'], ['GET', '/orders'], ['POST', '/gtt/triggers'], ['GET', '/portfolio/holdings'], ['GET', '/portfolio/positions'], ['GET', '/user/margins'], ['POST', '/basket'], ['GET', '/trades'], ['GET', '/mf/orders']];
-  check('the allowlist ALONE refuses every one of them (no entry matches an order, portfolio or margin path)', orderish.every(([m, p]) => !kite.ALLOWED.some((a) => a.method === m && a.re.test(p))));
-  check('the order-path pattern ALONE refuses every one of them', orderish.every(([, p]) => kite.ORDER_LIKE.test(p)));
-  check('and the pattern does not catch the four paths Rāma needs', [['/session/token'], ['/quote/ltp'], ['/instruments/historical/408065/day']].every(([p]) => !kite.ORDER_LIKE.test(p)));
+
+  /**
+   * TWO LAYERS, EACH SUFFICIENT ON ITS OWN, for every MUTATION.
+   *
+   * This is the row that carries the real promise, and it is why the change is a narrowing rather
+   * than a hole: remove either layer and every mutation below is still refused by the other.
+   */
+  const mutations = [
+    ['POST', '/orders/regular'], ['PUT', '/orders/regular/123'], ['DELETE', '/orders/regular/123'],
+    ['POST', '/orders/iceberg'], ['PUT', '/portfolio/positions'], ['POST', '/gtt/triggers'],
+    ['POST', '/basket'], ['POST', '/mf/orders'], ['POST', '/trades'], ['PUT', '/user/margins'],
+  ];
+  check('the allowlist ALONE refuses every mutation (no entry matches any of them)',
+    mutations.every(([m, p]) => !kite.ALLOWED.some((a) => a.method === m && a.re.test(p))));
+  check('the mutation guard ALONE refuses every mutation',
+    mutations.every(([m, p]) => kite.MUTATION_ONLY.test(p) || (kite.ACCOUNT_LIKE.test(p) && m !== 'GET')));
+  check('and the guard does not catch the market-data paths Rāma needs',
+    [['/session/token'], ['/quote/ltp'], ['/instruments/historical/408065/day']]
+      .every(([p]) => !kite.MUTATION_ONLY.test(p) && !kite.ACCOUNT_LIKE.test(p)));
+  check('every order-placing endpoint is refused by the mutation guard under ANY method',
+    ['/gtt/triggers', '/basket', '/mf/orders'].every((p) => kite.MUTATION_ONLY.test(p)));
+  check('ORDER_LIKE is retained and still answers "is this order-shaped" for both families',
+    kite.ORDER_LIKE.test('/orders') && kite.ORDER_LIKE.test('/gtt/triggers')
+    && !kite.ORDER_LIKE.test('/quote/ltp'));
   check('a method in the wrong case is still judged', A('get', '/quote/ltp').ok === true && A('post', '/orders/regular').ok === false);
+  check('and lowercase is judged on the ACCOUNT paths too, so case cannot smuggle a mutation',
+    A('put', '/portfolio/positions').ok === false && A('get', '/orders').ok === true);
   check('an order-looking segment is refused even inside an otherwise allowed shape', A('GET', '/instruments/historical/408065/day/orders').ok === false);
-  check('the refusal says Rāma is data-only', /data-only/.test(A('POST', '/orders/regular').error));
+  check('the refusal for a mutation says the account is never changed',
+    /never changes it|never calls order-placing/.test(A('POST', '/orders/regular').error), A('POST', '/orders/regular').error);
+  check('and the refusal for an order-placing endpoint names that specifically',
+    /never calls order-placing/.test(A('GET', '/gtt/triggers').error), A('GET', '/gtt/triggers').error);
 
   let spy = recorder(() => okJson({}));
   const refused = await kite.call(spy, { method: 'POST', path: '/orders/regular', body: 'x=1' });
   check('call() refuses an order BEFORE any request is built', refused.ok === false && refused.kind === 'refused' && spy.calls.length === 0);
-  const refused2 = await kite.call(spy, { method: 'GET', path: '/portfolio/holdings' });
-  check('and holdings', refused2.ok === false && spy.calls.length === 0);
+  const refused2 = await kite.call(spy, { method: 'PUT', path: '/portfolio/positions' });
+  check('and a position conversion, also before any request', refused2.ok === false && spy.calls.length === 0);
+
+  // ── fetchAccount: a caller names a KEY, never a path ──────────────────────────────────────────
+  const accSpy = recorder(() => okJson({ user_id: 'AB1234' }));
+  const acc = await kite.fetchAccount(accSpy, { apiKey: 'k', accessToken: 't' }, 'profile', { sleep: async () => {}, now: () => 0 });
+  check('fetchAccount reads a known key', acc.ok === true && accSpy.calls.length === 1);
+  check('and it hit the profile path', /\/user\/profile$/.test(accSpy.calls[0].url || accSpy.calls[0].path || ''), JSON.stringify(accSpy.calls[0]).slice(0, 120));
+  const badSpy = recorder(() => okJson({}));
+  const badKey = await kite.fetchAccount(badSpy, { apiKey: 'k', accessToken: 't' }, 'orders/regular', { sleep: async () => {}, now: () => 0 });
+  check('an unknown account key is refused and NOTHING is requested', badKey.ok === false && badSpy.calls.length === 0, JSON.stringify(badKey));
+  const pathSpy = recorder(() => okJson({}));
+  const viaPath = await kite.fetchAccount(pathSpy, { apiKey: 'k', accessToken: 't' }, '/orders/regular', { sleep: async () => {}, now: () => 0 });
+  check('a caller cannot pass a PATH where a key belongs', viaPath.ok === false && pathSpy.calls.length === 0);
+  check('every ACCOUNT_READS value is itself allowed by the guard',
+    Object.values(kite.ACCOUNT_READS).every((p) => A('GET', p).ok === true));
+  check('and none of them is allowed under a mutating method',
+    Object.values(kite.ACCOUNT_READS).every((p) => A('POST', p).ok === false && A('PUT', p).ok === false && A('DELETE', p).ok === false));
+
+  /**
+   * THE ACCOUNT SURFACE IS PINNED, NOT MERELY VALIDATED.
+   *
+   * A mutation that ADDED `place: '/orders/regular'` to ACCOUNT_READS survived the two rows above,
+   * and the reason is worth keeping: `GET /orders/regular` is allowed, because the order-id pattern
+   * `[A-Za-z0-9]{6,32}` cannot tell the VARIETY name "regular" from a seven-character order id.
+   * For a GET that is harmless — Kite reads it as an unknown order id — but the rows were checking
+   * that each entry is *permissible* rather than that the set is *the intended one*, so the account
+   * surface could grow without any row objecting.
+   *
+   * Pinning the exact key and path sets is the stronger claim and the one that catches a widening.
+   */
+  check('ACCOUNT_READS has exactly the six intended keys',
+    Object.keys(kite.ACCOUNT_READS).sort().join(',') === 'funds,holdings,orders,positions,profile,trades',
+    Object.keys(kite.ACCOUNT_READS).sort().join(','));
+  check('and exactly the six intended paths',
+    Object.values(kite.ACCOUNT_READS).sort().join(',')
+      === '/orders,/portfolio/holdings,/portfolio/positions,/trades,/user/margins,/user/profile',
+    Object.values(kite.ACCOUNT_READS).sort().join(','));
+  check('no ACCOUNT_READS path is an order-placing endpoint',
+    Object.values(kite.ACCOUNT_READS).every((p) => !kite.MUTATION_ONLY.test(p)));
+  check('and none carries a path segment beyond the two it needs',
+    Object.values(kite.ACCOUNT_READS).every((p) => p.split('/').filter(Boolean).length <= 2),
+    Object.values(kite.ACCOUNT_READS).join(' '));
   const s0 = recorder(() => okJson({}));
   await kite.call(s0, { method: 'GET', path: '/quote/ltp', query: { i: 'NSE:X' } });
   check('the version header is sent and the host is Kite', s0.calls[0].host === 'api.kite.trade' && s0.calls[0].headers['X-Kite-Version'] === '3');
@@ -319,7 +423,10 @@ const candle = (iso, o, h, l, c, v = 1000) => [iso, o, h, l, c, v];
     openExternal: async (url) => { opened.push(url); },
     importBars: async (body) => { imports.push(body); return { ok: true, data: { ok: true, imported: body.bars.length, bars: body.bars.length, firstBar: body.bars[0].date, lastBar: body.bars[body.bars.length - 1].date } }; },
   });
-  check('four channels', handlers.size === 4, [...handlers.keys()].join());
+  // FIVE since Section 213 added the read-only account channel. The count is pinned deliberately:
+  // a new Kite channel appearing without a row here is exactly what this should catch.
+  check('five channels', handlers.size === 5, [...handlers.keys()].join());
+  check('and the fifth is the read-only account one', handlers.has('kiteSession:account'), [...handlers.keys()].join());
 
   const pOf = {};
   principalBinding.useAuth({
@@ -487,7 +594,9 @@ const candle = (iso, o, h, l, c, v = 1000) => [iso, o, h, l, c, v];
   const code = (f) => fs.readFileSync(path.join(ROOT, f), 'utf8').split('\n').filter((l) => !/^\s*(\/\/|\*|\/\*)/.test(l)).join('\n');
   const pre = fs.readFileSync(path.join(ROOT, 'electron/preload.cjs'), 'utf8');
   const blk = pre.slice(pre.indexOf('kiteSession: {'), pre.indexOf('brokerAccounts: {'));
-  check('the preload exposes the four members on the four channels', /loginStart:.*kiteSession:login-start/.test(blk) && /loginComplete:.*kiteSession:login-complete/.test(blk) && /logout:.*kiteSession:logout/.test(blk) && /fetchBars:.*kiteSession:fetch-bars/.test(blk));
+  check('the preload exposes the five members on the five channels', /loginStart:.*kiteSession:login-start/.test(blk) && /loginComplete:.*kiteSession:login-complete/.test(blk) && /logout:.*kiteSession:logout/.test(blk) && /fetchBars:.*kiteSession:fetch-bars/.test(blk) && /account:.*kiteSession:account/.test(blk));
+  check('and the preload passes `what` as a named key rather than a path',
+    /account:\s*\(accountId, what\)/.test(blk), blk.slice(blk.indexOf('account:'), blk.indexOf('account:') + 90));
   check('it sends no `user`, and no member can read a token', !/user\b/.test(blk.replace(/\/\/.*$/gm, '')) && !/token|secret/i.test(blk.replace(/\/\/.*$/gm, '')));
   const ks = code('electron/ipc/kiteSession.cjs');
   check('the channel module never calls HTTP itself: every Kite call goes through kiteClient', !/\bhttp\.request\(|\bnet\.(get|post|request)\(|https?\.request\(|fetch\(/.test(ks) && /kite\.(exchangeToken|resolveToken|fetchCandles|logout)\(d\.http/.test(ks));

@@ -47,6 +47,10 @@ console.log('  the declaration');
     // THE PROMISE. REDBY: add '/orders' to any connector's paths, and this goes red.
     check(`${c.id} declares NO order path — the no-order promise holds`,
       bc.declaresOrderPath(c) === false, JSON.stringify(c.paths));
+    // And, since Section 213, nothing that could change the account through accountReads either.
+    // REDBY: give any accountReads entry a method other than GET, or a placing path.
+    check(`${c.id} declares NO mutation of any kind`,
+      bc.declaresMutation(c) === false, JSON.stringify(c.accountReads || []));
     eq(`${c.id} is marked data-only`, c.dataOnly, true);
 
     for (const f of c.fields) {
@@ -157,6 +161,42 @@ console.log('\n  driftReport — the docs check');
     bc.declaresOrderPath(bc.connector('dhan')) === false);
 
   check('an unknown connector is refused', bc.driftReport('nope', body()).ok === false);
+}
+
+// ─── Section 213: own-account reads, declared with their method ───────────────────────────────────
+{
+  const kite = bc.connector('kite');
+  check('the Kite connector declares its account reads', Array.isArray(kite.accountReads) && kite.accountReads.length === 6,
+    String(kite.accountReads && kite.accountReads.length));
+  check('every one of them is a GET', kite.accountReads.every((r) => r.method === 'GET'));
+  check('they are NOT in `paths`, where a method-less ORDER_PATH would misread /orders as an order',
+    !kite.paths.some((p) => /orders|trades|portfolio|margins/.test(p)), kite.paths.join(' '));
+
+  // THE DECLARATION MATCHES THE ENFORCEMENT. A connector that declared one set and a client that
+  // enforced another would make the declaration decoration — the shape Section 152 warned about.
+  const kc = require('../electron/lib/kiteClient.cjs');
+  const declared = kite.accountReads.map((r) => r.path).sort().join(',');
+  const enforced = Object.values(kc.ACCOUNT_READS).sort().join(',');
+  check('the declared account reads are exactly the ones kiteClient enforces', declared === enforced,
+    `declared ${declared} | enforced ${enforced}`);
+
+  // declaresMutation must actually catch what it claims to.
+  const fake = (reads) => ({ paths: [], accountReads: reads });
+  check('a POST in accountReads is a mutation', bc.declaresMutation(fake([{ method: 'POST', path: '/orders' }])) === true);
+  check('a PUT on positions — the product conversion — is a mutation',
+    bc.declaresMutation(fake([{ method: 'PUT', path: '/portfolio/positions' }])) === true);
+  check('a GET on an order-PLACING endpoint is still a mutation',
+    bc.declaresMutation(fake([{ method: 'GET', path: '/gtt/triggers' }])) === true);
+  check('a lowercase method is judged, not trusted',
+    bc.declaresMutation(fake([{ method: 'post', path: '/trades' }])) === true);
+  check('a missing method is a mutation, not a read', bc.declaresMutation(fake([{ path: '/orders' }])) === true);
+  check('a plain GET read is NOT a mutation', bc.declaresMutation(fake([{ method: 'GET', path: '/orders' }])) === false);
+  check('and an order path in `paths` still counts', bc.declaresMutation({ paths: ['/orders'] }) === true);
+
+  // The re-dated provenance. REDBY: put the stale "add-on" wording back.
+  check('the Kite split note no longer calls data "an add-on"', !/add-on/i.test(kite.splitNote), kite.splitNote);
+  check('and it says where the read-only narrowing actually happens', /kiteClient/.test(kite.splitNote), kite.splitNote);
+  check('the Kite docs were re-checked on or after 2026-11-30', kite.docsCheckedAt >= '2026-11-30', kite.docsCheckedAt);
 }
 
 console.log(`\n${fail === 0 ? 'ALL PASS' : 'FAILURES'} — ${pass} passed, ${fail} failed\n`);

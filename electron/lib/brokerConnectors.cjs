@@ -52,11 +52,18 @@ const CONNECTORS = Object.freeze([
     id: 'kite',
     label: 'Zerodha Kite Connect',
     docsUrl: 'https://kite.trade/docs/connect/v3/',
-    docsCheckedAt: '2026-10-09',
+    // RE-DATED in Section 213, after Section 206.7 found both claims below had drifted.
+    docsCheckedAt: '2026-11-30',
     dataOnly: true,
     // VENDOR claim, dated. Not a quote and not re-verified at use time.
-    costNote: 'vendor-stated 500 INR per month per app for the data subscription (checked 2026-10-09)',
-    splitNote: 'Kite Connect is one key; the data subscription is an add-on to it, not a separate key.',
+    costNote: 'vendor-stated 500 INR per month per API key for the paid Connect plan, live and '
+      + 'historical data included (checked 2026-11-30)',
+    // CORRECTED. This used to say the data subscription was "an add-on"; it is not. There are two
+    // plans and the free one (Personal) places orders but carries NO market or historical data, so
+    // the only plan that serves Rāma is the paid one, which necessarily grants order permission too.
+    splitNote: 'Kite Connect is one key with no data-only tier: the free Personal plan has no market '
+      + 'data, and the paid plan that does also carries order permission, so the narrowing to '
+      + 'read-only happens in kiteClient.cjs rather than in the credential.',
     fields: Object.freeze([
       Object.freeze({ key: 'baseUrl', kind: 'url', label: 'API base URL', secret: false,
         declared: 'https://api.kite.trade' }),
@@ -68,6 +75,24 @@ const CONNECTORS = Object.freeze([
     // What Rāma actually calls (kiteClient.cjs holds the enforced allowlist; Section 156): the token exchange, a
     // last-price lookup used only to learn an instrument token, and historical candles.
     paths: Object.freeze(['/session/token', '/quote/ltp', '/instruments/historical']),
+    /**
+     * Own-account READS (Section 213), declared WITH THEIR METHOD and kept apart from `paths`.
+     *
+     * They cannot go in `paths`: `ORDER_PATH` matches `/orders` and `/trades` whatever the method,
+     * because a path list has no method to look at. Putting `GET /orders` there would make
+     * `declaresOrderPath` report an order path that is in fact a read, and the only way to pass
+     * would be to weaken the pattern that guards every other connector. So the method travels with
+     * the path, and `declaresMutation` checks both: every entry must be a GET and none may be an
+     * order-placing endpoint. Mirrors `kiteClient.ACCOUNT_READS`, and the suite asserts they match.
+     */
+    accountReads: Object.freeze([
+      Object.freeze({ method: 'GET', path: '/user/profile' }),
+      Object.freeze({ method: 'GET', path: '/user/margins' }),
+      Object.freeze({ method: 'GET', path: '/portfolio/holdings' }),
+      Object.freeze({ method: 'GET', path: '/portfolio/positions' }),
+      Object.freeze({ method: 'GET', path: '/orders' }),
+      Object.freeze({ method: 'GET', path: '/trades' }),
+    ]),
   }),
   Object.freeze({
     id: 'dhan',
@@ -92,18 +117,21 @@ const CONNECTORS = Object.freeze([
     id: 'upstox',
     label: 'Upstox API',
     docsUrl: 'https://upstox.com/developer/api-documentation/',
-    docsCheckedAt: '2026-10-09',
+    // RE-DATED in Section 213. The note below used to say no data-only key existed; the vendor now
+    // documents one, which makes this the strongest read-only credential of the three connectors.
+    docsCheckedAt: '2026-11-30',
     dataOnly: true,
-    costNote: 'vendor-stated as free for API access (checked 2026-10-09); market-data entitlement '
-      + 'terms NOT verified',
-    splitNote: 'No separate data-only key is recorded. Treat as a full-access credential until '
-      + 'verified otherwise.',
+    costNote: 'vendor-stated: the Analytics Token is free (checked 2026-11-30)',
+    splitNote: 'Upstox issues a read-only ANALYTICS TOKEN for market data and history: vendor-stated '
+      + 'as unable to place, modify or cancel orders, valid one year, generated from the Developer '
+      + 'Apps page with no OAuth flow, one active per account. Prefer it over the OAuth token, which '
+      + 'can trade. Portfolio and funds reads need a whitelisted static IP; market data does not.',
     fields: Object.freeze([
       Object.freeze({ key: 'baseUrl', kind: 'url', label: 'API base URL', secret: false,
         declared: 'https://api.upstox.com' }),
       Object.freeze({ key: 'apiKey', kind: 'text', label: 'API key', secret: false }),
       Object.freeze({ key: 'apiSecret', kind: 'secret', label: 'API secret', secret: true }),
-      Object.freeze({ key: 'accessToken', kind: 'secret', label: 'Access token', secret: true }),
+      Object.freeze({ key: 'accessToken', kind: 'secret', label: 'Analytics token (read-only, preferred)', secret: true }),
     ]),
     paths: Object.freeze(['/market-quote/quotes', '/historical-candle', '/instruments']),
   }),
@@ -160,6 +188,23 @@ function fieldsFor(id) {
 function declaresOrderPath(c) {
   if (!c || !Array.isArray(c.paths)) return false;
   return c.paths.some((p) => ORDER_PATH.test(String(p)));
+}
+
+/** Endpoints that exist only to place or stage an order — refused under any method. */
+const PLACING_PATH = /(^|\/)(place|cancel|modify|exit|squareoff|square-off|gtt|basket)(\/|$)/i;
+
+/**
+ * Does a connector declare anything that could CHANGE the account? (Section 213)
+ *
+ * `declaresOrderPath` judges `paths`, which carry no method. This judges `accountReads`, which do:
+ * a declared read is a mutation if its method is anything but GET, or if its path is one that only
+ * ever places or stages an order. A connector with no `accountReads` declares no mutation.
+ */
+function declaresMutation(c) {
+  if (!c) return false;
+  if (declaresOrderPath(c)) return true;
+  const reads = Array.isArray(c.accountReads) ? c.accountReads : [];
+  return reads.some((r) => String(r && r.method).toUpperCase() !== 'GET' || PLACING_PATH.test(String(r && r.path)));
 }
 
 /**
@@ -247,6 +292,6 @@ function driftReport(id, docText) {
 }
 
 module.exports = {
-  CONNECTORS, ORDER_PATH, FIELD_KINDS,
-  connector, ids, fieldsFor, declaresOrderPath, driftReport,
+  CONNECTORS, ORDER_PATH, PLACING_PATH, FIELD_KINDS,
+  connector, ids, fieldsFor, declaresOrderPath, declaresMutation, driftReport,
 };

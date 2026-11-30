@@ -1,14 +1,21 @@
 'use strict';
 
 /**
- * kiteClient.cjs - Zerodha Kite Connect, DATA ONLY (spec Section 156)
+ * kiteClient.cjs - Zerodha Kite Connect, READ ONLY (spec Sections 156 and 213)
  *
  * Every call Rāma ever makes to Kite goes through `call()` here, and `call()` refuses anything that is not on a
- * short allowlist: the token exchange, logout, a last-price lookup (used only to learn an instrument token), and
- * historical candles. Zerodha issues no read-only key, so a key that could place an order is in the vault; THE
- * ALLOWLIST IS WHAT KEEPS IT FROM EVER DOING SO (Section 95). It is checked before a request is built, it is
- * independent of what any caller asks for, and `verifyKite.cjs` fails if an order, GTT or basket path is ever
- * accepted.
+ * short allowlist: the token exchange, logout, a last-price lookup (used only to learn an instrument token),
+ * historical candles, and — since Section 213 — READS of master's own account: profile, funds, holdings,
+ * positions, the order book and the trade book. Zerodha issues no read-only key, so a key that could place an
+ * order is in the vault; THE ALLOWLIST AND THE MUTATION GUARD ARE WHAT KEEP IT FROM EVER DOING SO (Section 95).
+ * Both are checked before a request is built, both are independent of what any caller asks for, and
+ * `verifyKite.cjs` fails if any MUTATING path is ever accepted.
+ *
+ * "READ ONLY" IS NOW THE PRECISE WORD AND "DATA ONLY" WAS THE OLD ONE. The file used to refuse every path
+ * mentioning orders or portfolio, which also refused reading master's own account — a stricter rule than
+ * Section 95 needed, and strict in the wrong dimension. What Section 95 forbids is CHANGING anything; reading
+ * what master already owns is not that. The guard now splits on the METHOD, which is where the distinction
+ * actually lives.
  *
  * PURE WHERE IT CAN BE. The HTTP client is injected (`lib/http.cjs` in production), so the login URL, the
  * checksum, the redirect parsing, the token expiry, the chunk plan and the candle conversion are all driven in
@@ -31,19 +38,69 @@ const QUOTE_GAP_MS = 1100;         // the quote endpoints: the vendor allows 1 a
 
 // ─── The allowlist ───────────────────────────────────────────────────────────────────────────────
 const KITE_INTERVALS = ['minute', '3minute', '5minute', '10minute', '15minute', '30minute', '60minute', 'day'];
+// A Kite order id is a digit string in practice; kept alphanumeric and bounded so a path segment
+// cannot smuggle a traversal or an unbounded blob into the URL.
+const ORDER_ID = '[A-Za-z0-9]{6,32}';
 const ALLOWED = [
   { method: 'POST', re: /^\/session\/token$/ },
   { method: 'DELETE', re: /^\/session\/token$/ },
   { method: 'GET', re: /^\/quote\/ltp$/ },
   { method: 'GET', re: new RegExp(`^/instruments/historical/\\d{1,12}/(${KITE_INTERVALS.join('|')})$`) },
+  // ─── Own-account READS, added in Section 213 on master's D1/D2 ───────────────────────────────
+  // Every one is a GET, and the mutation guard refuses any other method on these same paths.
+  { method: 'GET', re: /^\/user\/profile$/ },
+  { method: 'GET', re: /^\/user\/margins$/ },
+  { method: 'GET', re: /^\/user\/margins\/(equity|commodity)$/ },
+  { method: 'GET', re: /^\/portfolio\/holdings$/ },
+  { method: 'GET', re: /^\/portfolio\/positions$/ },
+  { method: 'GET', re: /^\/orders$/ },
+  { method: 'GET', re: new RegExp(`^/orders/${ORDER_ID}$`) },
+  { method: 'GET', re: new RegExp(`^/orders/${ORDER_ID}/trades$`) },
+  { method: 'GET', re: /^\/trades$/ },
 ];
-const ORDER_LIKE = /(^|\/)(orders?|place|trade|trades|gtt|basket|cancel|modify|exit|squareoff|square-off|portfolio|positions|holdings|margins|mf)(\/|$)/i;
+/**
+ * ─── Layer 2: the mutation guard (Section 213) ───────────────────────────────────────────────────
+ *
+ * WHAT CHANGED AND WHY IT IS STILL TWO LAYERS. Until Section 213 a single `ORDER_LIKE` pattern
+ * refused anything whose path mentioned orders, trades, portfolio, positions, holdings or margins —
+ * which also refused READING master's own account, because the pattern could not tell
+ * `GET /orders` (what did I trade today) from `POST /orders/regular` (trade now).
+ *
+ * THE DISTINCTION IS THE METHOD, and it is the whole of this change. The guard now refuses:
+ *
+ *   1. paths that exist ONLY to mutate — regardless of method, because a GET on them is not
+ *      something Rāma needs and the shortest path to never placing an order is never addressing the
+ *      endpoints that place one; and
+ *   2. ANY non-GET on an account path — which is what catches `POST /orders/:variety`,
+ *      `PUT /orders/:variety/:id`, `DELETE /orders/:variety/:id` and, less obviously,
+ *      `PUT /portfolio/positions`, which CONVERTS a position's product type and is a mutation
+ *      wearing a read's path.
+ *
+ * The claim `verifyKite` asserts is therefore narrowed and re-asserted rather than removed: it was
+ * "no order path, ever" and is now "NO MUTATING PATH, EVER", still with each layer sufficient on its
+ * own. Nothing here can place, modify or cancel anything; what it newly permits is reading.
+ */
+const MUTATION_ONLY = /(^|\/)(place|cancel|modify|exit|squareoff|square-off|gtt|basket|mf)(\/|$)/i;
+const ACCOUNT_LIKE = /(^|\/)(orders?|trades?|portfolio|positions|holdings|margins)(\/|$)/i;
+
+/**
+ * KEPT, AND NO LONGER THE GUARD. `ORDER_LIKE` is exported and a suite pins it; it is retained as the
+ * union of both patterns so an existing caller or test referring to it still gets a true answer
+ * about "is this path order-shaped". The ENFORCEMENT is `assertAllowed` below. Keeping it costs
+ * nothing and removing it would break callers for no gain (I11).
+ */
+const ORDER_LIKE = new RegExp(`${MUTATION_ONLY.source}|${ACCOUNT_LIKE.source}`, 'i');
 
 /** @returns {{ok:boolean, error?:string}} */
 function assertAllowed(method, pathname) {
   const m = String(method || '').toUpperCase();
   const p = String(pathname || '');
-  if (ORDER_LIKE.test(p)) return { ok: false, error: `Rāma is data-only: ${p} is not a data path and is never called.` };
+  if (MUTATION_ONLY.test(p)) {
+    return { ok: false, error: `Rāma never calls order-placing endpoints: ${p} is refused.` };
+  }
+  if (ACCOUNT_LIKE.test(p) && m !== 'GET') {
+    return { ok: false, error: `Rāma reads the account but never changes it: ${m} ${p} is refused.` };
+  }
   if (!ALLOWED.some((a) => a.method === m && a.re.test(p))) return { ok: false, error: `${m} ${p} is not on the Kite allowlist.` };
   return { ok: true };
 }
@@ -258,6 +315,48 @@ async function resolveToken(http, { apiKey, accessToken }, symbol, exchange, { s
   return { ok: true, instrumentToken: Number(hit.instrument_token), key: k.key };
 }
 
+// ─── Own-account reads (Section 213) ─────────────────────────────────────────────────────────────
+//
+// The six things that make up "my account" in the Zerodha app. Each is a GET the mutation guard
+// would refuse under any other method, and each is named here rather than taking a caller-supplied
+// path, so a bug in a caller cannot widen what is reachable.
+const ACCOUNT_READS = Object.freeze({
+  profile:   '/user/profile',
+  funds:     '/user/margins',
+  holdings:  '/portfolio/holdings',
+  positions: '/portfolio/positions',
+  orders:    '/orders',
+  trades:    '/trades',
+});
+
+// A shared gate for account reads. The vendor's published limit for these endpoints was NOT on the
+// pages read (2026-11-30), so this is defensive in the same way MIN_GAP_MS is: slow enough that a
+// panel refreshing every field at once cannot look like abuse.
+const ACCOUNT_GAP_MS = 400;
+let lastAccountAt = 0;
+function resetAccountGate() { lastAccountAt = 0; }
+
+/**
+ * Read one part of master's own account.
+ *
+ * @param {object} http    lib/http.cjs
+ * @param {{apiKey:string, accessToken:string}} creds
+ * @param {string} what    a key of ACCOUNT_READS — NOT a path
+ * @returns {Promise<{ok:true, data:any} | {ok:false, kind:string, message:string}>}
+ */
+async function fetchAccount(http, { apiKey, accessToken }, what, { sleep = defaultSleep, now = Date.now } = {}) {
+  const path = ACCOUNT_READS[String(what)];
+  // A CALLER CANNOT NAME A PATH. An unknown key is refused here rather than passed through, so the
+  // set of reachable account endpoints is this object and nothing else.
+  if (!path) {
+    return { ok: false, kind: 'input', status: 0, message: `Unknown account read "${what}".` };
+  }
+  const wait = lastAccountAt + ACCOUNT_GAP_MS - now();
+  if (lastAccountAt && wait > 0) await sleep(wait);
+  lastAccountAt = now();
+  return call(http, { method: 'GET', path, headers: { Authorization: authHeader(apiKey, accessToken) } });
+}
+
 /**
  * Historical candles for a date range, chunked, throttled, and adaptive.
  * @returns {Promise<{ok:true, bars:object[], requests:number, skipped:number, chunkDays:number} | {ok:false, kind:string, message:string, bars?:object[]}>}
@@ -307,7 +406,8 @@ async function fetchCandles(http, creds, { instrumentToken, interval, fromDate, 
 
 module.exports = {
   API_BASE, LOGIN_BASE, MAX_REQUESTS, MIN_GAP_MS, QUOTE_GAP_MS, resetQuoteGate, KITE_INTERVALS, CHUNK_DAYS, INDEX_SYMBOLS,
-  ALLOWED, ORDER_LIKE, assertAllowed, loginUrl, checksum, parseRedirect, tokenExpiry, sessionState, authHeader,
+  ALLOWED, ORDER_LIKE, MUTATION_ONLY, ACCOUNT_LIKE, assertAllowed, loginUrl, checksum, parseRedirect, tokenExpiry, sessionState, authHeader,
   toKiteInterval, instrumentKey, planChunks, parseStamp, toBar, rateLimiter, classify,
   call, exchangeToken, logout, resolveToken, fetchCandles,
+  ACCOUNT_READS, ACCOUNT_GAP_MS, resetAccountGate, fetchAccount,
 };

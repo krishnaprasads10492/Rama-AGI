@@ -840,6 +840,9 @@ const RAMA_API = {
     loginComplete: (accountId, redirect) => ipcRenderer.invoke('kiteSession:login-complete', { accountId, redirect }),
     logout:        (accountId)           => ipcRenderer.invoke('kiteSession:logout', { accountId }),
     fetchBars:     (opts)                => ipcRenderer.invoke('kiteSession:fetch-bars', opts),
+    // Read-only. `what` is a key ('profile' | 'funds' | 'holdings' | 'positions' | 'orders' |
+    // 'trades'), never a path — the main process refuses anything it does not recognise.
+    account:       (accountId, what)     => ipcRenderer.invoke('kiteSession:account', { accountId, what }),
   },
   brokerAccounts: {
     list:               ()     => ipcRenderer.invoke('brokerAccounts:list'),

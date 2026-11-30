@@ -207,6 +207,11 @@ Then **StockMind → Kite fetch** pulls candles at `1m, 3m, 5m, 10m, 15m, 30m, 6
 BSE**, rate-gated below the vendor ceilings (one quote call per second; three historical calls per
 second).
 
+And **StockMind → YOUR BOOK** shows your own account, **read only**: funds, holdings, positions, the
+day's orders and trades, and your profile (Section 213). Each tab loads when you open it and on
+REFRESH; nothing polls. It sits above Rāma's own ledger so the broker's record and Rāma's can be
+compared directly.
+
 ---
 
 ## 9. What this setup cannot do

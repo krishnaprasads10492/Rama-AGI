@@ -202,6 +202,9 @@ const POLICY = Object.freeze({
   'ipc-enc:init': 'observe',
   'ipc-enc:status': 'observe',
   'ipc-enc:verify': 'observe',
+  // Read-only account data (Section 213). `self` like its three siblings: the handler delegates to
+  // the module's own `gated(...)`, which checks `brokers.accounts.write` before anything runs.
+  'kiteSession:account': 'self',
   'kiteSession:fetch-bars': 'self',
   'kiteSession:login-complete': 'self',
   'kiteSession:login-start': 'self',

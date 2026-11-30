@@ -104,6 +104,27 @@ function register(ipcMain, injected = {}) {
     return { ok: true, data: snapshot(), user: ex.session.userId };
   }));
 
+  /**
+   * Read one part of master's own Kite account (Section 213, master's D1/D2).
+   *
+   * THE RENDERER NAMES A KEY, NEVER A PATH. `what` is matched against `kite.ACCOUNT_READS` inside
+   * `fetchAccount`, so a compromised or buggy window cannot widen the set of reachable endpoints —
+   * the same reason `resolveToken` takes a symbol rather than a URL. The mutation guard in
+   * `kiteClient` refuses any non-GET on these paths regardless, so this channel cannot change
+   * anything even if a caller tried.
+   */
+  ipcMain.handle('kiteSession:account', gated(async (body) => {
+    const id = String(body.accountId || '');
+    const a = kiteAccount(id);
+    if (a.error) return { ok: false, error: a.error };
+    const live = accounts.liveSession(d.store, id, d.now());
+    if (!live) return { ok: false, error: 'The Kite session has ended. Log in again to read the account.' };
+    const what = String(body.what || '');
+    const r = await kite.fetchAccount(d.http, live, what);
+    if (!r.ok) return { ok: false, error: r.message, kind: r.kind };
+    return { ok: true, what, data: r.data };
+  }));
+
   ipcMain.handle('kiteSession:logout', gated(async (body) => {
     const id = String(body.accountId || '');
     const live = accounts.liveSession(d.store, id, d.now());

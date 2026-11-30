@@ -9,6 +9,7 @@ import StrategyBuilder from './StrategyBuilder.jsx';
 import EvolvePanel from './EvolvePanel.jsx';
 import EngineSetup from './EngineSetup.jsx';
 import KiteFetch from './KiteFetch.jsx';
+import KiteAccount from './KiteAccount.jsx';
 import DatasetPanel, { SnapshotBanner } from './DatasetPanel.jsx';
 import { createSequence, isUnsaved, unsavedBadge, LABELS, TIPS } from './datasetModel.js';
 import HelpPanel from './HelpPanel.jsx';
@@ -1136,6 +1137,12 @@ override where an unlisted ticker should be looked up.">
             )}
           </div>
         )}
+
+        {/* The broker's own record, READ ONLY, above Rāma's ledger (Section 213). Two sources side by
+            side on purpose: the book below is what Rāma recorded, this is what Zerodha holds, and a
+            gap between them is something master should be able to see rather than reconcile blind.
+            Renders nothing without a SuperAdmin and a registered Zerodha account. */}
+        {tab === 'book' && <KiteAccount currentUser={currentUser} />}
 
         {tab === 'book' && (
           <BookPanel currentUser={currentUser} canConfig={canConfig}
