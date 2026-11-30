@@ -58,11 +58,21 @@ const dest = (...parts) => parts.join('/');
  * @param {(p:string,b:Buffer)=>void} io.write   writes into the DESTINATION
  * @param {(b:Buffer)=>Buffer} io.encrypt
  * @param {(b:Buffer)=>string} io.digest
- * @param {string} io.out                     destination root
+ * @param {string} io.out                     destination root for the manifest and marker
+ * @param {string} [io.blobsOut]              root for the blob store; defaults to `out`
  * @param {()=>string} [io.now]
  * @returns {{ok:boolean, written:number, refused:Array, manifest:object, marker:object, error:string|null}}
+ *
+ * `blobsOut` EXISTS BECAUSE A TIMER ASKS A QUESTION A ONE-OFF SNAPSHOT NEVER DID (Section 208.1).
+ * Run repeatedly into one root, the second run overwrites the first's manifest, and since the path
+ * mapping lives only inside the manifest, every blob it described becomes an unidentifiable orphan —
+ * "nothing is deleted" held literally while being false in effect. Pointing manifests at a per-run
+ * folder and blobs at a SHARED one makes repetition nearly free, because a blob is named by the
+ * digest of its stored bytes, so an unchanged file writes the same name with the same content.
+ * Omitted, which is every caller before Section 208, behaviour is byte-identical.
  */
-function snapshot({ files = [], read, write, encrypt, digest, out = '.', now = () => new Date().toISOString() } = {}) {
+function snapshot({ files = [], read, write, encrypt, digest, out = '.', blobsOut = null, now = () => new Date().toISOString() } = {}) {
+  const blobRoot = blobsOut || out;
   for (const [name, fn] of [['read', read], ['write', write], ['encrypt', encrypt], ['digest', digest]]) {
     // NO DEFAULTS. A missing cipher must not fall back to "write it in the clear", which is the
     // one failure mode this module exists to make impossible.
@@ -92,7 +102,7 @@ function snapshot({ files = [], read, write, encrypt, digest, out = '.', now = (
     // `ciphertext` is already encrypted at rest, so it is stored as-is; `encrypt` is wrapped here.
     const stored = item.cls === 'encrypt' ? encrypt(bytes) : bytes;
     const d = digest(stored);
-    try { write(dest(out, BLOBS, `${d}.blob`), stored); }
+    try { write(dest(blobRoot, BLOBS, `${d}.blob`), stored); }
     catch (err) { failures.push({ path: item.path, error: err.message }); continue; }
     entries.push({ path: item.path, cls: item.cls, bytes: bytes.length, digest: d });
   }
@@ -130,7 +140,10 @@ function snapshot({ files = [], read, write, encrypt, digest, out = '.', now = (
  * restore that overwrites the only good copy with a bad one is the disaster it exists to prevent.
  * The caller names the target; this never assumes the data directory.
  */
-function restore({ manifest, read, write, decrypt, digest, from = '.', into = '.' } = {}) {
+function restore({ manifest, read, write, decrypt, digest, from = '.', blobsFrom = null, into = '.' } = {}) {
+  // The symmetric half of `blobsOut`. A snapshot whose blobs live in a shared store must be
+  // restorable from it; without this the new layout would write backups nothing could read back.
+  const blobRoot = blobsFrom || from;
   for (const [name, fn] of [['read', read], ['write', write], ['decrypt', decrypt], ['digest', digest]]) {
     if (typeof fn !== 'function') {
       return { ok: false, restored: 0, missing: [], altered: [], error: `${name} was not supplied` };
@@ -146,7 +159,7 @@ function restore({ manifest, read, write, decrypt, digest, from = '.', into = '.
   const altered = [];
   let restored = 0;
   for (const row of rows) {
-    const blob = dest(from, BLOBS, `${row.digest}.blob`);
+    const blob = dest(blobRoot, BLOBS, `${row.digest}.blob`);
     let stored;
     try { stored = read(blob); }
     catch { missing.push(row.path); continue; }

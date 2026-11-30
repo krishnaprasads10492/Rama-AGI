@@ -653,6 +653,131 @@ function registerRefresh(ipcMain) {
     run: async () => runDependencyReview({ file: true }),
   });
 
+  // ── Task: Matsya — one snapshot a day, unattended (Section 208) ───────────────
+  //
+  // `capability: null` IS DELIBERATE AND IS NOT AN OMISSION (208.3). There is no backup capability
+  // in shared/capabilities.json, inventing one means editing master's protected file, and the
+  // scheduler holds no user so nothing could be evaluated against it anyway. The real condition is
+  // stronger: the key cannot be released without the vault, and the vault cannot be opened without
+  // master's passcode — a possession of his, not an assertion about him.
+  //
+  // DAILY, which is below matsyaReadiness.STALE_AFTER_DAYS of 7, so six consecutive misses are
+  // tolerated before the health panel calls the backup stale (208.4).
+  sched.register({
+    name: 'matsya-snapshot',
+    label: 'Daily encrypted backup',
+    intervalMs: DAY,
+    capability: null,
+    run: async () => runMatsyaSnapshot(),
+  });
+
+  /**
+   * Take one snapshot, or report honestly that it correctly did not.
+   *
+   * A SKIP RETURNS ok:true (208.2). The scheduler multiplies the interval by `2 ** failures` capped
+   * at 32, so reporting a locked vault as a failure would let the period in which no backup is
+   * possible set the delay for when backups resume. Five locked ticks and the next attempt is a
+   * month away, with nothing broken and nothing warned.
+   */
+  async function runMatsyaSnapshot() {
+    const matsyaRun = safeRequire('./lib/matsyaRun.cjs', 'Matsya snapshot');
+    // BOTH ARE SKIPS, NOT FAILURES, for the 208.2 reason: a module that would not load is a broken
+    // installation, and letting it drive the backoff would then delay backups once it is repaired.
+    if (!matsyaRun) return { ok: true, note: 'skipped — the backup module could not be loaded' };
+    if (!dataStore || typeof dataStore.getDataDir !== 'function') {
+      return { ok: true, note: 'skipped — the encrypted store is not available' };
+    }
+
+    const nodeCrypto = require('crypto');
+    const core = require('./cryptoCore.cjs');
+    const keyStore = require('./lib/matsyaKeyStore.cjs');
+    const matsyaKey = require('./lib/matsyaKey.cjs');
+    const state = require('./lib/matsyaState.cjs');
+
+    const userData = app.getPath('userData');
+    // The SAME paths the startup diagnosis already uses (see the matsyaState.gather call below in
+    // this file): the app's data root IS userData, and the phrase record sits under `system/`.
+    const phraseRecordPath = path.join(userData, 'system', 'matsya-phrase.json');
+    const storedKeyPath = path.join(userData, 'system', 'matsya-key.json');
+
+    /**
+     * THE WALK ROOT IS `<userData>/data`, NOT userData, AND THE DIFFERENCE IS NOT COSMETIC (208.7).
+     *
+     * `userData` is Electron's profile directory. On this machine it holds Cache, Code Cache,
+     * GPUCache, ShaderCache, blob_storage, Network, Local Storage, Session Storage — and
+     * `python-env`, the StockMind virtualenv, which is hundreds of megabytes. Walking it with the
+     * `data/` prefix would hand every one of those to the classifier, whose `data/` catch-all would
+     * claim them as `encrypt`, and the daily backup would copy a Chromium cache and a Python
+     * installation forever, on a destination that may never be pruned.
+     *
+     * `dataStore.getDataDir()` is `<userData>/data` and holds `<domain>.enc` for each of the eleven
+     * domains. Every one is `.enc`, which `matsya.classify` calls `ciphertext` and copies as-is —
+     * so the stored bytes are STABLE, the digest is stable, and the shared blob store deduplicates
+     * them exactly as 208.1 intended. The real backup is cheap for a reason I did not design: the
+     * store was already encrypted at rest.
+     *
+     * The emitted paths are `data/users.enc`, so they resolve against userData WITHOUT stripping.
+     */
+    // From `dataStore` itself, not recomputed: one source of truth for where the store lives, so a
+    // future change to the layout cannot leave the backup reading a directory that moved.
+    const dataDir = dataStore.getDataDir();
+    const resolveIn = (rel) => path.join(userData, rel);
+
+    const facts = state.gather({
+      dataDir,
+      phraseRecordPath,
+      exists: (p) => fs.existsSync(p),
+      statfs: (p) => fs.statfsSync(p),
+      readDir: (p) => fs.readdirSync(p),
+      readText: (p) => fs.readFileSync(p, 'utf8'),
+    });
+
+    const readStoredKey = () => {
+      // NOTHING WRITES THIS FILE YET. The operating copy is created in the Backup panel (205.7
+      // item 2), because wrapping the secret needs the vault open, which no CLI can do. Until then
+      // this returns null and the task SKIPS — which is why the skip had to be a success (208.2),
+      // or the schedule would back off to a month before the feature ever shipped.
+      try {
+        if (!fs.existsSync(storedKeyPath)) return null;
+        return JSON.parse(fs.readFileSync(storedKeyPath, 'utf8'));
+      } catch { return null; }
+    };
+
+    return matsyaRun.run({
+      unlocked: () => core.isUnlocked(),
+      phraseRecord: () => (facts.phraseRecorded ? { fingerprint: facts.phraseFingerprint } : null),
+      storedKey: readStoredKey,
+      unwrap: (record) => keyStore.unwrap({
+        record,
+        decrypt: (buf) => core.decryptBuffer(buf),
+        fingerprintOf: matsyaKey.fingerprint,
+      }),
+      /**
+       * A FRESH SALT PER SNAPSHOT, and it is what makes the backup restorable elsewhere.
+       *
+       * `cryptoCore.encryptBuffer` demands `{ encKey:32, hmacKey:64, salt:32 }` and writes the salt
+       * into the blob header; `cryptoCore.saltOf` reads it back without a key. So a replacement
+       * machine recovers the salt from the blob, re-derives from the phrase on paper, and decrypts.
+       * `matsyaKey.deriveKeys` returns only the two keys, so the salt is attached here.
+       */
+      keysFrom: (secret) => {
+        const salt = nodeCrypto.randomBytes(32);
+        return { ...matsyaKey.deriveKeys(secret, salt), salt };
+      },
+      destination: () => facts.destination,
+      dataDir,
+      readDir: (p) => fs.readdirSync(p),
+      lstat: (p) => fs.lstatSync(p),
+      read: (rel) => fs.readFileSync(resolveIn(rel)),
+      write: (p, bytes) => {
+        fs.mkdirSync(path.dirname(p), { recursive: true });
+        fs.writeFileSync(p, bytes);
+      },
+      encrypt: (buf, keys) => core.encryptBuffer(buf, '', keys),
+      digest: (buf) => nodeCrypto.createHash('sha256').update(buf).digest('hex'),
+    });
+  }
+
   /**
    * Gather registry facts, assess them, and file ONE proposal when there is anything to say.
    *
