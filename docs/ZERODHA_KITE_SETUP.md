@@ -48,7 +48,7 @@ calendar month earns 500 Developer Credits, which covers the next month's renewa
 | **App name** \* | `Rama` | Shown to you on Zerodha's own login page every time you sign in, so pick something you recognise. |
 | **Zerodha Client ID** \* | your trading account ID | The `AB1234`-shaped ID you log in to Kite with. |
 | **App icon** | *skip* | Optional, cosmetic. |
-| **Redirect URL** \* | `http://127.0.0.1:8000/rama-kite` | Section 3 — this is the one that needs explaining. |
+| **Redirect URL** \* | `https://127.0.0.1:8000/rama-kite` | **https, always** — Section 3. |
 | **Postback URL** | **leave empty** | Section 4. |
 | **Description** \* | text in Section 5 | Mandatory free text. |
 
@@ -79,12 +79,26 @@ the token would be lost. These are taken:
 | `8001` | the StockMind Python engine |
 | `5173` | the Vite dev server |
 
-**`8000` is free**, and is the vendor's own suggested example for local testing. The path segment
-(`/rama-kite`) is arbitrary and only makes the address recognisable in your browser history.
+**`8000` is free**, and is the port in the vendor's own example for local testing — though their
+example writes it as `http`, and we register `https` (see below). The path segment (`/rama-kite`) is
+arbitrary and only makes the address recognisable in your browser history.
 
-If the form rejects `http://` and insists on `https://`, use `https://127.0.0.1:8000/rama-kite`. It
-behaves identically for this purpose — nothing is listening either way, and the address bar still
-holds the token.
+### The protocol is https, always
+
+**Use `https://`, not `http://`** — the form prefills `https://` and that is the correct answer.
+
+It costs nothing here. Nothing is listening on the port either way, so the browser fails to connect
+and shows an error page with the full URL still in the address bar, which is the only thing this step
+needs. An earlier draft of this document suggested `http://` on the grounds that a dead port makes the
+scheme irrelevant. **That reasoning was wrong in the way defaults are usually wrong:** the scheme is
+not irrelevant, it is *unexercised*, and a registered redirect is a durable setting that outlives the
+reason it was chosen. If anything ever does listen on that address, `http` is already written down.
+
+**The standing rule: every URL Rāma or its operator registers, stores or opens externally is https.**
+The single exception is loopback to a process on this machine — `127.0.0.1:8001` for the StockMind
+engine, `localhost:11434` for Ollama, `127.0.0.1:4097` for Rāma's own server — which cannot present a
+certificate for a local address and is therefore plain HTTP by necessity, not by choice. A registered
+redirect URL is **not** in that category: nothing of Rāma's serves it.
 
 ---
 
