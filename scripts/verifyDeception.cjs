@@ -87,6 +87,16 @@ section('classifyEntry — the trigger');
   check('MASTER (validated tier 0) is never forced on ANY channel — he never sees the decoy', masterEverywhere);
 
   check('the result is frozen', Object.isFrozen(creds));
+
+  // UPGRADE 219.9.1 — a numeric-STRING claim must not evade the high-confidence check.
+  const strClaim = D.classifyEntry({ channelKind: 'protected', claimedTier: '0' });
+  check('a claim sent as the STRING "0" is caught at HIGH, not downgraded to medium',
+    strClaim.forced === true && strClaim.reason === 'claimed-authority-without-creds' && strClaim.confidence === 'high');
+  const spaced = D.classifyEntry({ channelKind: 'protected', boundPrincipal: { tier: 2 }, claimedTier: ' 0 ' });
+  check('a spaced numeric string " 0 " claiming above the binding is still forced at HIGH',
+    spaced.forced === true && spaced.confidence === 'high');
+  const junk = D.classifyEntry({ channelKind: 'public', claimedTier: 'administrator' });
+  check('a non-numeric claim string is treated as NO claim, not a tier', junk.reason === 'lobby');
 }
 
 // ─── 3. The illusion (219.7): fabricated data, no tell ──────────────────────────────────────────
@@ -150,6 +160,16 @@ section('respondPlan — the ordered inward response');
     plan.steps.every((s) => s.reversible === true && typeof s.samhara === 'string' && s.samhara.length > 0));
   check('no step reaches outward — none strikes, scans or probes',
     plan.steps.every((s) => !/strike|scan|probe|retaliat|attack|exfiltrat|counter/i.test(s.action)));
+
+  // UPGRADE 219.9.2 — the auto-only-at-high rule is encoded in the plan, not left to the wiring.
+  check('a HIGH-confidence incident authorises autonomy: auto',
+    D.respondPlan({ recognised: 'x', confidence: 'high' }).autonomy === 'auto');
+  check('a MEDIUM-confidence incident is report-and-hold, never auto',
+    D.respondPlan({ recognised: 'x', confidence: 'medium' }).autonomy === 'report-and-hold');
+  check('an incident with NO confidence defaults to report-and-hold (the safe default)',
+    D.respondPlan({ recognised: 'x' }).autonomy === 'report-and-hold');
+  check('an unknown confidence value does not become auto',
+    D.respondPlan({ recognised: 'x', confidence: 'exposed' }).autonomy === 'report-and-hold');
 
   // INTEROP, proven end to end: the assimilation handoff feeds astraDoctrine.assimilate.
   const lesson = A.assimilate(plan.assimilation);

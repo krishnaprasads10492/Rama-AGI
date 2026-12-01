@@ -49,6 +49,19 @@ function result(forced, reason, detail, confidence) {
 }
 
 /**
+ * Parse a claimed tier from an UNtrusted payload tolerantly (219.9). An intruder must not be able to
+ * evade the authority-claim check by sending a numeric STRING ("0") where a number is expected: that
+ * would downgrade detection from HIGH to MEDIUM. An integer, or a string that is purely an integer
+ * (optionally spaced/signed), becomes that integer; anything else is "no claim". The TRUSTED bound
+ * tier from authCore is NOT run through this — it is read strictly by tierOf.
+ */
+function asTier(v) {
+  if (Number.isInteger(v)) return v;
+  if (typeof v === 'string' && /^\s*-?\d+\s*$/.test(v)) return parseInt(v, 10);
+  return null;
+}
+
+/**
  * The trigger rule of 219.6. A positive allowlist: an entry is LEGITIMATE only when it came through
  * the actual credentials (a validated bound principal) or is harmless lobby traffic that claims no
  * authority. Everything else is FORCED, at a confidence the wiring uses to decide whether it may act
@@ -57,7 +70,7 @@ function result(forced, reason, detail, confidence) {
  * @param {{channelKind?:string, boundPrincipal?:object|null, claimedTier?:number|null}} context
  *   channelKind    — 'public' | 'bootstrap' | 'protected' (default 'protected', the safe assumption)
  *   boundPrincipal — the principal `authCore` validated for this window, or null if none
- *   claimedTier    — the tier the payload asserted, or null if it asserted none
+ *   claimedTier    — the tier the payload asserted (a number or a numeric string), or null if none
  * @returns {{forced:boolean, reason:string, detail:string, confidence:string}}
  */
 function classifyEntry(context = {}) {
@@ -66,7 +79,9 @@ function classifyEntry(context = {}) {
     ? context.boundPrincipal
     : null;
   const boundTier = tierOf(bound);
-  const claimed = Number.isInteger(context.claimedTier) ? context.claimedTier : null;
+  // The claim is attacker-controlled, so parse it tolerantly: a numeric string must not slip the
+  // check that a bare integer would catch (219.9). The bound tier above stays strict — it is trusted.
+  const claimed = asTier(context.claimedTier);
   const lobby = channelKind === 'public' || channelKind === 'bootstrap';
 
   // A claim of authority the credential path did not grant — the canonical "other way in". Checked
@@ -277,13 +292,22 @@ const RESPONSE_STEPS = Object.freeze(['decoy', 'terminate', 'preserve', 'assimil
  * assimilate, each step with its reversibility and withdrawal. The final step is shaped for
  * `astraDoctrine.assimilate`, so the two interoperate without this module importing it.
  *
+ * The auto-only-at-high rule of 219.6 is encoded HERE rather than left to the wiring: `autonomy` is
+ * 'auto' only when the incident's confidence is HIGH, and 'report-and-hold' for medium, unknown or
+ * absent confidence — the safe default. The wiring must honour `autonomy` and never act on its own
+ * below high, so the lock-out guard of 219.3.1 is structural.
+ *
  * @param {{recognised?:string, at?:string, confidence?:string}} incident
- * @returns {{steps:object[], assimilation:object}}
+ * @returns {{confidence:string, autonomy:string, steps:object[], assimilation:object}}
  */
 function respondPlan(incident = {}) {
   const recognised = typeof incident.recognised === 'string' && incident.recognised
     ? incident.recognised
     : 'forced-entry';
+  const confidence = incident.confidence === CONFIDENCE.HIGH ? CONFIDENCE.HIGH
+    : (incident.confidence === CONFIDENCE.MEDIUM ? CONFIDENCE.MEDIUM : 'unknown');
+  // Auto-respond ONLY at high confidence; anything less reports and holds for master (219.6).
+  const autonomy = confidence === CONFIDENCE.HIGH ? 'auto' : 'report-and-hold';
   const steps = [
     Object.freeze({
       step: 'decoy',
@@ -311,6 +335,8 @@ function respondPlan(incident = {}) {
     }),
   ];
   return Object.freeze({
+    confidence,
+    autonomy,
     steps: Object.freeze(steps),
     assimilation: Object.freeze({
       at: typeof incident.at === 'string' ? incident.at : null,
