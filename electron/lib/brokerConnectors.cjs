@@ -24,8 +24,9 @@
  * exists, and the help screen tells master Rama never places orders. A broker credential puts order
  * placement one function call away from that promise. So every connector here is `dataOnly`, every
  * declared path is checked against `ORDER_PATH` before it is accepted, and the suite fails if any
- * connector ever declares one. Where a broker splits the two — Dhan's Data API is separate from its
- * trading API — the split is recorded so master can take the narrower key.
+ * connector ever declares one. No broker here splits the credential: every one of them issues a
+ * single token that could place orders, so the narrowing to read-only happens in the declared path
+ * allowlist rather than in the credential, and `splitNote` records that fact per broker.
  *
  * CREDENTIALS ARE NAMED HERE AND STORED NOWHERE. This file declares WHICH fields a broker needs; the
  * values belong to `credentialVault.cjs`. No secret is ever a property of a connector, and
@@ -98,17 +99,22 @@ const CONNECTORS = Object.freeze([
     id: 'dhan',
     label: 'DhanHQ Data API',
     docsUrl: 'https://dhanhq.co/docs/v2/',
-    docsCheckedAt: '2026-10-09',
+    docsCheckedAt: '2026-11-30',
     dataOnly: true,
-    costNote: 'vendor-stated 499 INR plus taxes per month for the Data API (checked 2026-10-09)',
-    // THE REASON THIS CONNECTOR IS PREFERRED: the narrower credential is actually available.
-    splitNote: 'Dhan issues the Data API separately from the trading API, so a DATA-ONLY token is '
-      + 'possible. Prefer it: a key that cannot place an order is better than a promise not to.',
+    costNote: 'vendor-stated 499 INR plus taxes per month for the Data API entitlement (checked 2026-11-30)',
+    // CORRECTED in Section 218. This used to claim Dhan issued a separate DATA-ONLY token that could
+    // not place orders. The vendor's own v2 docs show ONE access_token used by the same DhanContext
+    // for both place_order and market data; the "Data API" is a paid entitlement (499 INR/mo) on that
+    // same token, not a second order-forbidding credential. So Dhan is like Kite: the key can trade,
+    // and the narrowing to read-only lives in the `paths` allowlist below, not in the credential.
+    splitNote: 'Dhan is one access_token with no data-only tier: the same token places orders and '
+      + 'reads market data, and the Data API is a paid entitlement on it rather than a separate '
+      + 'read-only credential, so the narrowing to read-only happens in the declared path allowlist.',
     fields: Object.freeze([
       Object.freeze({ key: 'baseUrl', kind: 'url', label: 'API base URL', secret: false,
         declared: 'https://api.dhan.co' }),
       Object.freeze({ key: 'clientId', kind: 'text', label: 'Client ID', secret: false }),
-      Object.freeze({ key: 'accessToken', kind: 'secret', label: 'Data API access token', secret: true }),
+      Object.freeze({ key: 'accessToken', kind: 'secret', label: 'Access token (per session)', secret: true }),
     ]),
     paths: Object.freeze(['/marketfeed/ltp', '/marketfeed/quote', '/marketfeed/depth',
       '/charts/historical', '/instruments']),
