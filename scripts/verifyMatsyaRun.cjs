@@ -112,7 +112,9 @@ function deps(over = {}) {
       read: (rel) => fs.read(`C:/${rel}`),
       unlocked: () => true,
       phraseRecord: () => ({ format: 1, fingerprint: 'abc' }),
-      storedKey: () => ({ format: 1, wrapped: 'xx' }),
+      // The SAME fingerprint as the phrase record: the run now refuses a key that is not the phrase on
+      // record (Section 215.1, defect 3), so a fixture without one would fail every row past the skips.
+      storedKey: () => ({ format: 1, fingerprint: 'abc', wrapped: 'xx' }),
       unwrap: () => ({ ok: true, secret: SECRET }),
       keysFrom,
       destination: () => ({ ok: true, path: 'D:/Rama-Backups' }),
@@ -163,6 +165,27 @@ console.warn('  -- a skip is a success, because a failure would set the backoff 
 }
 
 // ─── 2. Real faults must fail, or the backoff protects nothing ─────────────────────────────────────
+console.warn('\n  -- the stored key must be the phrase on paper (Section 215) --');
+{
+  // The quiet disaster of 205.4: a key that decrypts perfectly, is self-consistent, and is NOT the
+  // phrase on record. unwrap alone cannot see it, because it compares the key with itself.
+  let unwrapped = false;
+  const { fs, d } = deps({ d: {
+    storedKey: () => ({ format: 1, fingerprint: 'OLD-PHRASE', wrapped: 'xx' }),
+    unwrap: () => { unwrapped = true; return { ok: true, secret: SECRET }; },
+  } });
+  const r = run.run(d);
+  check('a stored key from a different phrase is a FAILURE', r.ok === false && !r.skipped, JSON.stringify(r));
+  check('naming both fingerprints', /OLD-PHRASE/.test(r.error || '') && /abc/.test(r.error || ''), r.error);
+  check('and saying where to repair it', /System → Backup/.test(r.error || ''), r.error);
+  check('refused BEFORE the key is unwrapped', unwrapped === false);
+  check('and nothing was written', ![...fs.files.keys()].some((k) => k.startsWith('D:/')));
+}
+{
+  const { d } = deps({ d: { storedKey: () => ({ format: 1, wrapped: 'xx' }) } });
+  check('a stored key with NO fingerprint is refused too, not waved through', run.run(d).ok === false);
+}
+
 console.warn('\n  -- a real fault fails, so it backs off --');
 {
   const { d } = deps({ d: { unwrap: () => ({ ok: false, error: 'fingerprint mismatch' }) } });

@@ -134,18 +134,18 @@ check('the detail says why it cannot be done for him',
 check('"never backed up" is NOT also reported while the phrase is missing',
   !noPhrase.degraded.some((e) => e.id === 'matsya-never-run'));
 
-const readyToGo = ready.assess({ destination: good, phraseRecorded: true, phraseFingerprint: 'AAAA', now });
+const readyToGo = ready.assess({ destination: good, phraseRecorded: true, phraseFingerprint: 'AAAA', keyStored: true, keyFingerprint: 'AAAA', now });
 eq('once the phrase exists, the missing snapshot is reported', readyToGo.degraded[0].id, 'matsya-never-run');
 check('and it asks nothing of him', /nothing to do/i.test(readyToGo.degraded[0].remedy));
 
 const fresh = ready.assess({
-  destination: good, phraseRecorded: true, lastSnapshotAt: new Date(now - 2 * DAY).toISOString(), now,
+  destination: good, phraseRecorded: true, phraseFingerprint: 'AAAA', keyStored: true, keyFingerprint: 'AAAA', lastSnapshotAt: new Date(now - 2 * DAY).toISOString(), now,
 });
 eq('a recent backup is ready', fresh.ready, true);
 eq('and says nothing at all', fresh.degraded.length, 0);
 
 const stale = ready.assess({
-  destination: good, phraseRecorded: true, lastSnapshotAt: new Date(now - 40 * DAY).toISOString(), now,
+  destination: good, phraseRecorded: true, phraseFingerprint: 'AAAA', keyStored: true, keyFingerprint: 'AAAA', lastSnapshotAt: new Date(now - 40 * DAY).toISOString(), now,
 });
 eq('a 40-day-old backup is not ready', stale.ready, false);
 eq('and is reported as stale', stale.degraded[0].id, 'matsya-stale');
@@ -154,11 +154,11 @@ check('and at that age it suggests the schedule is broken, not that Rāma will h
   /schedule/i.test(stale.degraded[0].remedy), stale.degraded[0].remedy);
 
 const slightlyStale = ready.assess({
-  destination: good, phraseRecorded: true, lastSnapshotAt: new Date(now - 9 * DAY).toISOString(), now,
+  destination: good, phraseRecorded: true, phraseFingerprint: 'AAAA', keyStored: true, keyFingerprint: 'AAAA', lastSnapshotAt: new Date(now - 9 * DAY).toISOString(), now,
 });
 check('nine days old asks nothing of him', /nothing to do/i.test(slightlyStale.degraded[0].remedy));
 
-const nowhere = ready.assess({ destination: full, phraseRecorded: true, now });
+const nowhere = ready.assess({ destination: full, phraseRecorded: true, phraseFingerprint: 'AAAA', keyStored: true, keyFingerprint: 'AAAA', now });
 eq('no destination is its own problem', nowhere.degraded[0].id, 'matsya-no-destination');
 
 // REDBY: let `ready` be true when a snapshot exists but the destination has gone. Each condition is
@@ -175,7 +175,7 @@ for (const [label, facts] of [
 section('an unparsable timestamp reads as never, not as today');
 // REDBY: `Date.parse` returning NaN and being compared anyway. Every comparison with NaN is false,
 // so a corrupt marker would silently read as a fresh backup.
-const corrupt = ready.assess({ destination: good, phraseRecorded: true, lastSnapshotAt: 'not-a-date', now });
+const corrupt = ready.assess({ destination: good, phraseRecorded: true, phraseFingerprint: 'AAAA', keyStored: true, keyFingerprint: 'AAAA', lastSnapshotAt: 'not-a-date', now });
 eq('not ready', corrupt.ready, false);
 eq('reported as never run', corrupt.degraded[0].id, 'matsya-never-run');
 eq('and the age is unknown rather than a number', corrupt.ageDays, null);
@@ -199,13 +199,67 @@ check('and every command it names is a script package.json defines',
   missing.length === 0, missing.map(([id, s]) => `${id} promises "${s}"`).join('; '));
 
 // The same hazard in prose: a remedy must not send him to a page that does not exist.
+//
+// WIDENED IN SECTION 215, NOT LOOSENED. "System → X" names a TAB of the System page, which is how the
+// app is actually navigated; the first version only accepted a top-level `src/pages/X` directory, so it
+// would have refused the correct pointer to System → Backup. A name is now accepted if it is a
+// top-level page OR one of the tab ids the System page actually passes to <Tabs>, read from the file
+// rather than listed here — so a tab that is removed makes every remedy pointing at it go red.
 const pages = fs.readdirSync(path.join(ROOT, 'src/pages'));
+const systemSrc = fs.readFileSync(path.join(ROOT, 'src/pages/System/System.jsx'), 'utf8');
+const tabsMatch = systemSrc.match(/<Tabs id="system" items=\{\[([^\]]*)\]\}/);
+const systemTabs = tabsMatch ? [...tabsMatch[1].matchAll(/'([\w-]+)'/g)].map((m) => m[1]) : [];
+check('the System page tab list was found, so this check is not vacuous', systemTabs.length >= 4, systemTabs.join(','));
+const exists = (name) => pages.includes(name) || systemTabs.includes(name.toLowerCase());
 const pointed = allEntries
   .map((e) => [e.id, (String(e.remedy).match(/System → (\w+)/) || [])[1]])
   .filter(([, p]) => p);
-const absent = pointed.filter(([, p]) => !pages.includes(p));
-check('no remedy points at a page that does not exist',
+check('at least one remedy points at a System tab, so the check below is exercised', pointed.length > 0);
+const absent = pointed.filter(([, p]) => !exists(p));
+check('no remedy points at a page or tab that does not exist',
   absent.length === 0, absent.map(([id, p]) => `${id} points at System → ${p}`).join('; '));
+
+// ═══ (3b) The operating key, which readiness did not know existed (Section 215.1) ═══
+section('a recorded phrase without the key that uses it is not "nothing to do"');
+{
+  const noKey = ready.assess({ destination: good, phraseRecorded: true, phraseFingerprint: 'AAAA', now });
+  eq('phrase but no stored key is reported as such', noKey.degraded[0] && noKey.degraded[0].id, 'matsya-no-operating-key');
+  check('and NOT as "Rāma will take one automatically"', !noKey.degraded.some((e) => e.id === 'matsya-never-run'));
+  check('one problem, one entry', noKey.degraded.length === 1, noKey.degraded.map((e) => e.id).join());
+  check('the remedy names the panel', /System → Backup/.test(noKey.degraded[0].remedy));
+  check('omitting keyStored means NO key, never "assume yes"',
+    ready.assess({ destination: good, phraseRecorded: true, phraseFingerprint: 'AAAA', now }).degraded[0].id === 'matsya-no-operating-key');
+
+  const wrong = ready.assess({ destination: good, phraseRecorded: true, phraseFingerprint: 'AAAA', keyStored: true, keyFingerprint: 'AAAA', keyStored: true, keyFingerprint: 'BBBB', now });
+  eq('a stored key from a different phrase is a mismatch', wrong.degraded[0] && wrong.degraded[0].id, 'matsya-key-mismatch');
+  check('naming both fingerprints', /AAAA/.test(wrong.degraded[0].detail) && /BBBB/.test(wrong.degraded[0].detail));
+  check('and it is not reported as ready to run', !wrong.degraded.some((e) => e.id === 'matsya-never-run'));
+
+  const none = ready.assess({ destination: good, now });
+  check('with no phrase at all, the key is not mentioned — it is the same problem',
+    none.degraded.length === 1 && none.degraded[0].id === 'matsya-no-phrase', none.degraded.map((e) => e.id).join());
+  check('the report row says whether automatic backups are on',
+    noKey.report.some((r) => r.label === 'automatic backups' && r.pass === false)
+    && readyToGo.report.some((r) => r.label === 'automatic backups' && r.pass === true));
+}
+
+// gather reads only the key's FINGERPRINT, and treats anything unreadable as no key.
+{
+  const stateMod = require(path.join(ROOT, 'electron/lib/matsyaState.cjs'));
+  const files = {
+    'R:/rec.json': JSON.stringify({ format: 1, fingerprint: 'AAAA', createdAt: '2026-11-30' }),
+    'R:/key.json': JSON.stringify({ format: 1, fingerprint: 'AAAA', wrapped: 'c2VjcmV0' }),
+    'R:/bad.json': '{not json',
+    'R:/nowrap.json': JSON.stringify({ format: 1, fingerprint: 'AAAA' }),
+  };
+  const io = { exists: (p) => p in files, readText: (p) => files[p], readDir: () => [], statfs: () => { throw new Error('none'); } };
+  const g = stateMod.gather({ dataDir: 'C:/d', phraseRecordPath: 'R:/rec.json', storedKeyPath: 'R:/key.json', platform: 'linux', ...io });
+  check('gather reports a stored key and its fingerprint', g.keyStored === true && g.keyFingerprint === 'AAAA', JSON.stringify(g));
+  check('and never carries the wrapped bytes', !JSON.stringify(g).includes('c2VjcmV0'));
+  check('a malformed key file is no key', stateMod.gather({ dataDir: 'C:/d', phraseRecordPath: 'R:/rec.json', storedKeyPath: 'R:/bad.json', platform: 'linux', ...io }).keyStored === false);
+  check('a key file with nothing wrapped is no key', stateMod.gather({ dataDir: 'C:/d', phraseRecordPath: 'R:/rec.json', storedKeyPath: 'R:/nowrap.json', platform: 'linux', ...io }).keyStored === false);
+  check('no key path given is no key', stateMod.gather({ dataDir: 'C:/d', phraseRecordPath: 'R:/rec.json', platform: 'linux', ...io }).keyStored === false);
+}
 
 // ═══ (4) It reaches the diagnosis, which already reaches the panel ════════
 section('the diagnosis carries it, and a missing backup never stops the app');

@@ -6,6 +6,7 @@ import { useUserStore }  from '@store/userStore.js';
 import { FS, LH } from '@config/type.js';
 import SecurityPanel from './SecurityPanel.jsx';
 import HealthPanel from './HealthPanel.jsx';
+import BackupPanel from './BackupPanel.jsx';
 
 // ─── Gauge bar ────────────────────────────────────────────────────────────────
 function GaugeBar({ value, max = 100, color = 'var(--accent)', height = 6 }) {
@@ -352,7 +353,7 @@ export default function System() {
       </div>
 
       {/* Tabs */}
-      <Tabs id="system" items={['overview', 'processes', 'network', 'disk']} value={tab} onChange={setTab} />
+      <Tabs id="system" items={['overview', 'processes', 'network', 'disk', 'backup']} value={tab} onChange={setTab} />
 
       <div id="system-panel" role="tabpanel" aria-labelledby={`system-tab-${tab}`} style={{ flex: 1, overflowY: 'auto', padding: '20px', minHeight: 0 }}>
         {error && (
@@ -483,6 +484,9 @@ export default function System() {
             metrics call made the entire disk tab vanish: no card, no label, not
             even its own loading text. Clicking DISK showed empty space, which is
             what master reported. Each panel now stands or falls on its own call. */}
+        {/* Backups (Section 215). The health panel's remedies point here, so it must exist. */}
+        {tab === 'backup' && <BackupPanel currentUser={currentUser} />}
+
         {tab === 'disk' && (
           <div className="hud-card" style={{ padding: '16px' }}>
             <div className="section-label" style={{ marginBottom: '12px' }}>DISK USAGE</div>

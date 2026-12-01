@@ -204,6 +204,14 @@ const POLICY = Object.freeze({
   'ipc-enc:verify': 'observe',
   // Read-only account data (Section 213). `self` like its three siblings: the handler delegates to
   // the module's own `gated(...)`, which checks `brokers.accounts.write` before anything runs.
+  // The Backup panel (Section 215). `self`: ipc/matsya.cjs gates every channel through its own
+  // gated(cap, ...) on vault.read / vault.write, both tier 0, before the handler runs.
+  'matsya:backup-now': 'self',
+  'matsya:begin': 'self',
+  'matsya:cancel': 'self',
+  'matsya:enable': 'self',
+  'matsya:finish': 'self',
+  'matsya:status': 'self',
   'kiteSession:account': 'self',
   // The live ticker (Section 214). `self` like every kiteSession channel: the module's own
   // `gated(...)` checks `brokers.accounts.write` before the handler runs.

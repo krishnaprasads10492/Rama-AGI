@@ -117,6 +117,7 @@ function lastSnapshotAt({ dest, exists, readDir, readText }) {
 function gather({
   dataDir,
   phraseRecordPath,
+  storedKeyPath = null,
   destinationOverride = null,
   platform = process.platform,
   exists,
@@ -150,10 +151,28 @@ function gather({
     last = lastSnapshotAt({ dest: destination.path, exists, readDir, readText });
   } catch { /* null means never, which is the honest reading of "cannot tell" */ }
 
+  /*
+   * THE OPERATING KEY (Section 215.1, defect 2). Only its FINGERPRINT is read — never the wrapped
+   * bytes, which this module has no use for and so should not hold. Without this, readiness reported
+   * "Rāma will take one automatically" while every scheduled run skipped for want of the key.
+   * Unreadable or malformed is "no key", because a key that cannot be read cannot be used.
+   */
+  let keyFingerprint = null;
+  try {
+    if (storedKeyPath && exists(storedKeyPath)) {
+      const k = JSON.parse(readText(storedKeyPath));
+      if (k && typeof k.wrapped === 'string' && k.wrapped !== '' && typeof k.fingerprint === 'string') {
+        keyFingerprint = k.fingerprint;
+      }
+    }
+  } catch { keyFingerprint = null; }
+
   return {
     destination,
     phraseRecorded: record.present === true && !record.error && !!record.fingerprint,
     phraseFingerprint: record.fingerprint,
+    keyStored: keyFingerprint !== null,
+    keyFingerprint,
     lastSnapshotAt: last,
   };
 }

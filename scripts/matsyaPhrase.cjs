@@ -24,14 +24,32 @@
  */
 
 const fs = require('fs');
+const os = require('os');
 const path = require('path');
 const readline = require('readline');
 
 const ROOT = path.resolve(__dirname, '..');
 const mk = require(path.join(ROOT, 'electron/lib/matsyaKey.cjs'));
 const rec = require(path.join(ROOT, 'electron/lib/matsyaPhraseRecord.cjs'));
+/**
+ * Where Electron puts `app.getPath('userData')` for an app named `rama-agi`, computed without Electron.
+ *
+ * SECTION 215.1, DEFECT 1. This used to default to `<repo>/data/system`, while the app reads
+ * `<userData>/system` in both the startup diagnosis and the scheduled backup. So following the
+ * health panel's remedy exactly produced a phrase the app could never see, and the panel kept
+ * asking for one. The name is `package.json`'s `name`, because there is no top-level `productName`
+ * and that is what Electron uses; the measured directory on master's machine is `%APPDATA%\rama-agi`.
+ */
+function appUserData() {
+  const name = 'rama-agi';
+  if (process.platform === 'win32') {
+    return path.join(process.env.APPDATA || path.join(os.homedir(), 'AppData', 'Roaming'), name);
+  }
+  if (process.platform === 'darwin') return path.join(os.homedir(), 'Library', 'Application Support', name);
+  return path.join(process.env.XDG_CONFIG_HOME || path.join(os.homedir(), '.config'), name);
+}
 
-const RECORD_DIR = process.env.RAMA_MATSYA_DIR || path.join(ROOT, 'data', 'system');
+const RECORD_DIR = process.env.RAMA_MATSYA_DIR || path.join(appUserData(), 'system');
 const RECORD_PATH = path.join(RECORD_DIR, 'matsya-phrase.json');
 
 const io = {

@@ -49,6 +49,11 @@ const STALE_AFTER_DAYS = 7;
 function assess({
   phraseRecorded = false,
   phraseFingerprint = null,
+  // DEFAULT FALSE, deliberately. A caller that does not say whether the key is stored gets "no key",
+  // because the opposite default is the exact lie Section 215.1 found: "nothing to do" while every
+  // scheduled run skipped.
+  keyStored = false,
+  keyFingerprint = null,
   lastSnapshotAt = null,
   destination = null,
   now = Date.now(),
@@ -88,8 +93,33 @@ function assess({
        * times. `verifyMatsyaReadiness` asserts that every remedy naming an `npm run` script names
        * one `package.json` actually defines, so this line cannot outrun the feature again.
        */
-      remedy: 'Run: npm run matsya:phrase new — it takes a minute and is shown once.',
+      remedy: 'Open System → Backup and generate a phrase — write it on paper and type it back. '
+        + 'It is shown once. (Or run: npm run matsya:phrase new)',
     });
+  }
+
+  // ── Can the schedule actually use it? (Section 215.1, defect 2) ─────────
+  // Only asked once a phrase exists: without one this is the same problem as the entry above.
+  const keyMatches = keyStored && !!phraseFingerprint && keyFingerprint === phraseFingerprint;
+  if (phraseRecorded) {
+    add('automatic backups', keyMatches,
+      keyMatches ? 'enabled' : (keyStored ? 'key does not match the phrase' : 'not enabled'));
+    if (!keyStored) {
+      degraded.push({
+        id: 'matsya-no-operating-key',
+        detail: 'A recovery phrase is recorded, but automatic backups are not enabled, so the daily '
+          + 'backup is skipped every day.',
+        remedy: 'Open System → Backup and type your phrase once to enable automatic backups.',
+      });
+    } else if (!keyMatches) {
+      degraded.push({
+        id: 'matsya-key-mismatch',
+        detail: `The stored backup key (${keyFingerprint}) is not the phrase on record `
+          + `(${phraseFingerprint}). No backup is taken with it, because a snapshot made with a key `
+          + 'that is not on your paper could not be opened anywhere else.',
+        remedy: 'Open System → Backup and enable automatic backups with the phrase on your paper.',
+      });
+    }
   }
 
   // ── Has one ever actually happened? ────────────────────────────────────
@@ -102,7 +132,8 @@ function assess({
   if (!haveSnapshot) {
     // Only worth saying once the things it depends on are in place; otherwise it repeats the entry
     // above in different words, and three entries for one problem reads as three problems.
-    if (phraseRecorded && haveDestination) {
+    // `keyMatches` too: "Rāma will take one automatically" is only true when the run can.
+    if (phraseRecorded && haveDestination && keyMatches) {
       degraded.push({
         id: 'matsya-never-run',
         detail: 'Everything is ready and no backup has been taken yet.',

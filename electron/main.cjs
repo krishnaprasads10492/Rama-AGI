@@ -83,6 +83,7 @@ const brokersIPC   = safeRequire('./ipc/brokers.cjs',           'Broker connecto
 const brokerAccountsIPC = safeRequire('./ipc/brokerAccounts.cjs', 'Broker accounts');
 const engineSetupIPC = safeRequire('./ipc/engineSetup.cjs', 'Engine setup');
 const kiteSessionIPC = safeRequire('./ipc/kiteSession.cjs', 'Kite data session');
+const matsyaIPC = safeRequire('./ipc/matsya.cjs', 'Matsya backup');
 const gitAuthIPC = safeRequire('./ipc/gitAuth.cjs', 'Git credential');
 const modelIPC     = safeRequire('./ipc/modelRouter.cjs',       'Model router');
 const agentIPC         = safeRequire('./ipc/agentOrchestrator.cjs',    'Agent orchestrator');
@@ -726,6 +727,7 @@ function registerRefresh(ipcMain) {
     const facts = state.gather({
       dataDir,
       phraseRecordPath,
+      storedKeyPath,
       exists: (p) => fs.existsSync(p),
       statfs: (p) => fs.statfsSync(p),
       readDir: (p) => fs.readdirSync(p),
@@ -1950,6 +1952,9 @@ app.whenReady().then(async () => {
     const facts = matsyaState.gather({
       dataDir:          path.join(app.getPath('userData')),
       phraseRecordPath: path.join(app.getPath('userData'), 'system', 'matsya-phrase.json'),
+      // Section 215.1, defect 2: without this, readiness said "nothing to do" while every scheduled
+      // run skipped for want of the operating key.
+      storedKeyPath:    path.join(app.getPath('userData'), 'system', 'matsya-key.json'),
       exists:   (p) => fs.existsSync(p),
       statfs:   (p) => fs.statfsSync(p),
       readDir:  (p) => fs.readdirSync(p),
@@ -2095,6 +2100,7 @@ app.whenReady().then(async () => {
   ['Broker accounts',       () => brokerAccountsIPC.register(ipcRec)],
   ['Engine setup',          () => engineSetupIPC.register(ipcRec)],
   ['Kite data session',     () => kiteSessionIPC.register(ipcRec)],
+  ['Matsya backup',         () => matsyaIPC.register(ipcRec)],
   ['Git credential',        () => gitAuthIPC.register(ipcRec)],
     ['Model router',          () => modelIPC.register(ipcRec)],
     ['Agent orchestrator',    () => agentIPC.register(ipcRec)],

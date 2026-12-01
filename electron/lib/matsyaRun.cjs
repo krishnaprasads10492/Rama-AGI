@@ -128,12 +128,32 @@ function run(d = {}) {
 
   // ── The three honest skips, in the order master would fix them ────────────────────────────────
   if (d.unlocked && d.unlocked() !== true) return skip(SKIP.LOCKED);
-  if (typeof d.phraseRecord === 'function' && !d.phraseRecord()) return skip(SKIP.NO_PHRASE);
+  const phrase = typeof d.phraseRecord === 'function' ? d.phraseRecord() : null;
+  if (typeof d.phraseRecord === 'function' && !phrase) return skip(SKIP.NO_PHRASE);
 
   const keyRecord = typeof d.storedKey === 'function' ? d.storedKey() : null;
   if (!keyRecord) return skip(SKIP.NO_STORED_KEY);
 
   // ── From here, anything wrong is a real fault and should back off ─────────────────────────────
+
+  /**
+   * THE STORED KEY MUST BE THE ONE ON PAPER (Section 215.1, defect 3).
+   *
+   * `matsyaKeyStore.unwrap` checks the decrypted secret against the fingerprint stored IN THE KEY
+   * RECORD — which the same `wrap` call wrote, so a key left over from an older phrase is perfectly
+   * self-consistent and passes. Section 205.4 promised the comparison with the PHRASE RECORD, and
+   * nothing made it. This is that comparison, and it is a FAILURE rather than a skip: backing up with
+   * a key master never wrote down is the one outcome worse than not backing up, because it looks like
+   * success until the machine is gone.
+   */
+  if (phrase && phrase.fingerprint && keyRecord.fingerprint !== phrase.fingerprint) {
+    return {
+      ok: false, written: 0,
+      error: `the stored backup key (${keyRecord.fingerprint || 'no fingerprint'}) is not the phrase on `
+        + `record (${phrase.fingerprint}); no backup was taken. Open System → Backup and enable `
+        + 'automatic backups with the phrase on your paper.',
+    };
+  }
   const opened = d.unwrap(keyRecord);
   if (!opened || opened.ok !== true || !Buffer.isBuffer(opened.secret)) {
     return { ok: false, written: 0, error: `the backup key could not be released: ${opened?.error || 'unknown reason'}` };

@@ -835,6 +835,16 @@ const RAMA_API = {
     setExpiry: (date)  => ipcRenderer.invoke('gitAuth:set-expiry', { date }),
   },
   // Kite Connect as a DATA source (Section 156). No `user` is sent; the token and the secret never come back.
+  // The Backup panel (Section 215). `begin` is the only reply that ever carries the phrase; the panel
+  // shows it once and `finish` takes it back as typed. No member accepts or returns the secret.
+  matsya: {
+    status:    ()      => ipcRenderer.invoke('matsya:status'),
+    begin:     ()      => ipcRenderer.invoke('matsya:begin'),
+    finish:    (typed) => ipcRenderer.invoke('matsya:finish', { typed }),
+    enable:    (typed) => ipcRenderer.invoke('matsya:enable', { typed }),
+    cancel:    ()      => ipcRenderer.invoke('matsya:cancel'),
+    backupNow: ()      => ipcRenderer.invoke('matsya:backup-now'),
+  },
   kiteSession: {
     loginStart:    (accountId)           => ipcRenderer.invoke('kiteSession:login-start', { accountId }),
     loginComplete: (accountId, redirect) => ipcRenderer.invoke('kiteSession:login-complete', { accountId, redirect }),
