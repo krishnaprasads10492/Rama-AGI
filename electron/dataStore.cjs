@@ -46,7 +46,12 @@ let autoSaveTimer = null;
 // island left unreadable after a passcode change. Adding a domain is therefore the cheap, safe way
 // to add a store, and `verifyInvariants.cjs` asserts markAllDirty/loadAll are driven by this array
 // rather than a literal, so the next domain inherits the re-key too.
-const DOMAINS = ['users', 'conversations', 'knowledge', 'memory', 'worldmodel', 'agents', 'config', 'instances', 'proposals', 'tracking', 'brokerAccounts'];
+// `lessons` added in Section 221: the security antibody repertoire (Section 220). It is a domain
+// rather than a bespoke file precisely so it inherits the three things a domain gets for free —
+// encryption at rest, the I14 passcode re-key (driven by this array), and Matsya snapshot capture
+// (any `data/*.enc` is classified ciphertext) — which is what makes an evolution portable to a new
+// machine on Road 2. It holds no secret: only threat identities, a recommended signal, and counts.
+const DOMAINS = ['users', 'conversations', 'knowledge', 'memory', 'worldmodel', 'agents', 'config', 'instances', 'proposals', 'tracking', 'brokerAccounts', 'lessons'];
 
 // THE DOMAINS A WINDOW MAY ADDRESS THROUGH THE GENERIC store:* CHANNELS (Section 152.3).
 // Those channels took any domain name with no capability check, so a signed-in guest could read `users` and
@@ -250,6 +255,9 @@ function getDefaultData(domain) {
       ledger: [],   // every self-change proposal, newest-first (see lib/proposals.cjs)
       audit:  [],   // every state transition, newest-first — the I6 audit trail
       savedAt: null,
+    },
+    lessons: {
+      entries: [],  // the antibody repertoire (Section 220/221): { recognised, signal, firstSeen, lastSeen, timesSeen }. No secret.
     },
   };
   return defaults[domain] || {};
