@@ -382,6 +382,12 @@ const POLICY = Object.freeze({
   'update:self-build': 'self',  // enforces system.self-update
   'updater:check': 'observe',
   'updater:install-now': 'observe',
+  // Restore from a recovery phrase (Section 221.10). BOOTSTRAP: must run with nobody signed in,
+  // because the case is a machine that has never had an account. Protected by the phrase, which must
+  // decrypt the manifest or nothing happens — exactly the bootstrap contract. inspect writes nothing;
+  // restore is bounded by the service/core guards (confirm, fresh target, no silent live overwrite).
+  'varaha:inspect': 'bootstrap',
+  'varaha:restore': 'bootstrap',
   'vault:delete': 'self',  // enforces vault.write
   'vault:get': 'self',  // enforces vault.read
   'vault:has': 'self',  // enforces vault.read

@@ -845,6 +845,13 @@ const RAMA_API = {
     cancel:    ()      => ipcRenderer.invoke('matsya:cancel'),
     backupNow: ()      => ipcRenderer.invoke('matsya:backup-now'),
   },
+  // Restore from a recovery phrase (Section 221.10). Bootstrap: callable on the Unlock screen before
+  // any account exists. `inspect` is the non-destructive dry-run; `restore` writes only with confirm.
+  // The phrase is passed through and never stored by the bridge or the main process.
+  varaha: {
+    inspect: (args) => ipcRenderer.invoke('varaha:inspect', args),
+    restore: (args) => ipcRenderer.invoke('varaha:restore', args),
+  },
   kiteSession: {
     loginStart:    (accountId)           => ipcRenderer.invoke('kiteSession:login-start', { accountId }),
     loginComplete: (accountId, redirect) => ipcRenderer.invoke('kiteSession:login-complete', { accountId, redirect }),
