@@ -1,5 +1,6 @@
 import React, { useState, useEffect, useRef } from 'react';
 import RamaOrb from '@components/RamaOrb.jsx';
+import RestorePanel from './RestorePanel.jsx';
 import { FS, LH } from '@config/type.js';
 
 const isElectron = typeof window !== 'undefined' && !!window.rama;
@@ -20,6 +21,7 @@ export default function Unlock({ onUnlocked }) {
   const [unlocking,   setUnlocking]   = useState(false);
   const [error,       setError]       = useState('');
   const [showPwd,     setShowPwd]     = useState(false);
+  const [showRestore, setShowRestore] = useState(false);
   const inputRef = useRef(null);
 
   // Check if first run
@@ -87,6 +89,12 @@ export default function Unlock({ onUnlocked }) {
         </span>
       </div>
     );
+  }
+
+  // Restoring onto this machine happens BEFORE unlock — a fresh machine has no passcode yet, and the
+  // recovery phrase is the only credential. The panel takes over the screen and returns here on close.
+  if (showRestore) {
+    return <RestorePanel onClose={() => setShowRestore(false)} />;
   }
 
   return (
@@ -219,6 +227,15 @@ export default function Unlock({ onUnlocked }) {
             ? 'This passcode encrypts ALL data. Store it securely.\nThere is no recovery without it.'
             : 'All data is encrypted at rest.\nThis passcode is never stored anywhere.'}
         </div>
+
+        {/* Restore from a backup — pre-auth, phrase-gated (Section 221.10). Most relevant on a fresh
+            machine, where there is no passcode yet and the recovery phrase is the only credential. */}
+        <button type="button" onClick={() => setShowRestore(true)} style={{
+          background: 'none', border: 'none', color: 'var(--muted)', cursor: 'pointer',
+          fontSize: FS.chrome, lineHeight: LH.chrome, letterSpacing: '0.08em', textAlign: 'center',
+        }}>
+          Moving from another machine? Restore from a backup
+        </button>
       </div>
     </div>
   );

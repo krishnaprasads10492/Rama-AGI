@@ -84,32 +84,28 @@ credentials on each new machine), that is a one-line reversal — say so.
 
 ## 5. Restoring on the new machine
 
-The restore engine is **Varaha** (`electron/lib/varahaService.cjs`), and it is built to be safe:
+Restore is a screen on the **Unlock page** — the first thing Rāma shows on launch. You do not need to
+be signed in (a fresh machine has no account yet); the recovery phrase is the credential.
 
-1. **Inspect first (reads nothing destructive).** Point it at the snapshot folder and type your
-   recovery phrase. It confirms the snapshot is readable with your phrase and shows a **dry-run
-   plan** — exactly what it would create, what it would overwrite, and whether any file is missing.
-   It writes nothing.
-2. **Restore (deliberate).** Only after you confirm. By default it restores into a **fresh/empty
-   folder** and **refuses to overwrite** an existing data directory unless you explicitly allow it —
-   so a restore can never silently clobber a running installation.
-3. **Unlock.** Start Rāma and unlock with your **passcode**. The restored salt plus your passcode
-   derive the same keys, so the vault and store open exactly as they did on the old machine —
-   including your broker credentials and git tokens (§4).
-
-> The entry point for running a restore (an in-app screen versus a command for a brand-new machine) is
-> being finalised — see §6. The service and its guards are built and tested; only the button that
-> calls them is pending a decision, because a fresh machine has no signed-in master to gate it, so the
-> recovery phrase itself is the only credential that exists there.
+1. **Install and launch** Rāma on the new machine (Road 1), and copy your snapshot folder onto it.
+2. On the Unlock screen, click **"Moving from another machine? Restore from a backup."**
+3. **Paste your recovery phrase and the snapshot folder path, then click "Check this backup."** This
+   is a dry-run: it reads nothing destructive and shows the snapshot's date, how many files would be
+   restored, and whether any are missing. A wrong phrase simply cannot open the snapshot.
+4. **Click "Restore to this machine."** It restores into this installation by default, and **refuses
+   to overwrite** files that already exist unless you tick "replace existing" — so a restore can
+   never silently clobber a running installation. (On a brand-new machine there is nothing to
+   overwrite.)
+5. **Unlock with your passcode.** The restored salt plus your passcode derive the same keys, so the
+   vault and store open exactly as they did on the old machine — including your broker credentials and
+   git tokens (§4).
 
 ---
 
-## 6. One decision still open (for the master)
+## 6. Status
 
-**How is a restore invoked?** (spec 221.7.) On a brand-new machine there is no vault, no account and
-no signed-in master, so the normal tier-0 gate cannot apply and the recovery phrase is the only
-credential that exists. Options: (a) phrase-as-authority, from a first-run screen or a
-`start.cjs --restore` command; (b) a tier-0 in-app restore for a *running* machine only; (c) both.
-
-Once this is settled, §5 gets a concrete, click-by-click entry point. (The earlier open question —
-whether the vault travels — is resolved in §4: it does.)
+Both earlier open questions are settled: the credential vault travels (§4), and restore is a UI flow
+on the Unlock screen, gated by the recovery phrase (§5, spec 221.10–221.11). The whole path is built
+and its wiring is verified; the one remaining check is a visual one — the restore screen must be run
+once from a real build (`npm run build`) on a machine where dependencies are installed, to confirm it
+draws and the flow completes against a real snapshot.

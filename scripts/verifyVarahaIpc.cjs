@@ -57,7 +57,7 @@ section('delegation to the service, and contained errors');
     restore: (body) => { calls.push(['restore', body]); return { ok: true, restored: 1 }; },
   };
   const m = fakeMain();
-  ipc.register(m, { service: stub });
+  ipc.register(m, { service: stub, installRoot: () => '/install' });
 
   return (async () => {
     const r1 = await m.handlers['varaha:inspect']({}, { phrase: 'P', from: 'snap' });
@@ -68,7 +68,7 @@ section('delegation to the service, and contained errors');
     // A throwing service must be contained into a refusal, never an unhandled rejection.
     const throwing = { inspect: () => { throw new Error('boom'); }, restore: () => { throw new Error('bang'); } };
     const m2 = fakeMain();
-    ipc.register(m2, { service: throwing });
+    ipc.register(m2, { service: throwing, installRoot: () => '/install' });
     const e1 = await m2.handlers['varaha:inspect']({}, {});
     check('a throwing inspect is contained as ok:false with a reason', e1.ok === false && /inspect/i.test(e1.error));
     const e2 = await m2.handlers['varaha:restore']({}, {});
@@ -112,6 +112,22 @@ section('delegation to the service, and contained errors');
     check('restore through the channel still refuses without confirm', noConfirm.ok === false);
     const hay = (JSON.stringify(inspected) + JSON.stringify(restored)).toUpperCase();
     check('no return value carries the phrase', !hay.replace(/[^0-9A-Z]/g, '').includes(gen.phrase.toUpperCase().replace(/[^0-9A-Z]/g, '')));
+
+    // ─── 5. The restore target defaults to this installation ────────────────────────────────────
+    section('the restore target defaults to this installation, explicit wins');
+    const seen = [];
+    const recorder = {
+      inspect: (b) => { seen.push(['inspect', b]); return { ok: true }; },
+      restore: (b) => { seen.push(['restore', b]); return { ok: true }; },
+    };
+    const m4 = fakeMain();
+    ipc.register(m4, { service: recorder, installRoot: () => '/the/install/root' });
+    await m4.handlers['varaha:restore']({}, { phrase: 'P', from: 'snap', confirm: true });
+    check('restore with no target defaults `into` to the install root', seen.find((x) => x[0] === 'restore')[1].into === '/the/install/root');
+    await m4.handlers['varaha:inspect']({}, { phrase: 'P', from: 'snap' });
+    check('inspect also plans against the install root by default', seen.find((x) => x[0] === 'inspect')[1].into === '/the/install/root');
+    await m4.handlers['varaha:restore']({}, { phrase: 'P', from: 'snap', into: '/chosen', confirm: true });
+    check('an explicit target is respected over the default', seen[seen.length - 1][1].into === '/chosen');
 
     console.warn(`\n${'='.repeat(62)}`);
     if (failures.length === 0) console.warn(`  ${passed} passed, 0 failed`);
