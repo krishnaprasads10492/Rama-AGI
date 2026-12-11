@@ -105,6 +105,8 @@ function walk({ root, prefix = '', readDir, lstat }) {
  * @param {string} d.dataDir
  * @param {(p:string)=>string[]} d.readDir
  * @param {(p:string)=>object} d.lstat
+ * @param {string[]} [d.extraFiles]  classifier-relative paths OUTSIDE the data/ walk to include if
+ *   readable (Section 221.9: the userData-root vault files). Resolved by `read` like any other path.
  * @param {(p:string)=>Buffer} d.read     receives a CLASSIFIER-RELATIVE path and must resolve it
  * @param {(p:string,b:Buffer)=>void} d.write  receives a DESTINATION-ABSOLUTE path
  *
@@ -165,7 +167,19 @@ function run(d = {}) {
   }
 
   const found = walk({ root: d.dataDir, prefix: 'data', readDir: d.readDir, lstat: d.lstat });
-  if (found.files.length === 0) {
+
+  // FILES OUTSIDE THE data/ WALK THAT MUST STILL TRAVEL (Section 221.9). The credential vault and its
+  // salt live at the userData ROOT, not under data/, so the walk — rooted at `dataDir` since 208.7 to
+  // skip the Chromium caches above it — never reaches them, and the classifier's rule for the vault
+  // never fired. The caller names them (classifier-relative, so `read` resolves them the same way as
+  // a walked path); they are included BEST-EFFORT — a name that cannot be read is skipped, not a
+  // failure, so a machine with no vault yet still backs up its store.
+  const extra = (Array.isArray(d.extraFiles) ? d.extraFiles : [])
+    .filter((p) => typeof p === 'string' && p)
+    .filter((rel) => { try { return Buffer.isBuffer(d.read(rel)); } catch { return false; } });
+  const files = [...found.files, ...extra];
+
+  if (files.length === 0) {
     // NOT a success. A snapshot of nothing writes a valid-looking marker and a valid-looking empty
     // manifest, and `lastSnapshotAt` would then report a FRESH BACKUP THAT CONTAINS NOTHING — the
     // precise shape of failure this project keeps finding, so it is refused outright.
@@ -177,7 +191,7 @@ function run(d = {}) {
   const keys = d.keysFrom(opened.secret, null);
 
   const result = snapshotter.snapshot({
-    files: found.files,
+    files,
     read: d.read,
     write: d.write,
     encrypt: (buf) => d.encrypt(buf, keys),

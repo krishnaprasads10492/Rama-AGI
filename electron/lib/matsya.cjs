@@ -62,6 +62,9 @@ const RULES = Object.freeze([
   // ── ciphertext: already encrypted at rest, so copying is not an egress of plaintext ──
   { test: /(^|[/\\])rama_vault\.enc$/i, cls: 'ciphertext',
     why: 'the credential vault, AES-256-GCM with its own key derivation' },
+  { test: /(^|[/\\])rama_vault\.salt$/i, cls: 'encrypt',
+    why: 'the vault salt — not secret, but needed to derive the vault key on a restore, so it '
+      + 'travels re-encrypted into the snapshot exactly as rama.salt does (Section 221.9)' },
   { test: /(^|[/\\])data[/\\]system[/\\].*\.enc$/i, cls: 'ciphertext',
     why: 'the encrypted store written by cryptoCore' },
   { test: /\.enc$/i, cls: 'ciphertext', why: 'encrypted at rest by this project\u2019s own store' },

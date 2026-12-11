@@ -771,6 +771,11 @@ function registerRefresh(ipcMain) {
       readDir: (p) => fs.readdirSync(p),
       lstat: (p) => fs.lstatSync(p),
       read: (rel) => fs.readFileSync(resolveIn(rel)),
+      // The credential vault and its salt live at the userData ROOT, not under data/, so the walk
+      // never reaches them (Section 221.9). Name them for the backup; matsyaRun includes them only if
+      // readable, so a machine with no vault yet is unaffected. `rama_vault.enc` is copied as-is
+      // ciphertext; `rama_vault.salt` travels re-encrypted, exactly as rama.salt already does.
+      extraFiles: ['rama_vault.enc', 'rama_vault.salt'],
       write: (p, bytes) => {
         fs.mkdirSync(path.dirname(p), { recursive: true });
         fs.writeFileSync(p, bytes);

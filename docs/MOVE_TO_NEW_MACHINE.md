@@ -61,25 +61,24 @@ as they stand today:
 
 ---
 
-## 4. Known gap today: the credential vault does **not** travel yet
+## 4. The credential vault travels too (as of Section 221.9)
 
-This is the one thing to be aware of, and it is recorded in the spec as Section 221.8.
+The vault was briefly a gap worth knowing about (recorded as Section 221.8): the backup walk covers
+`<userData>/data`, but the **credential vault** (`rama_vault.enc`) and its salt (`rama_vault.salt`)
+live one level up at the `<userData>` root, so the walk did not reach them and they were not in the
+snapshot — even though the classifier intended to copy the vault.
 
-The backup walk covers the data directory (`<userData>/data`). The **credential vault**
-(`rama_vault.enc`) and its salt (`rama_vault.salt`) live one level up, at the `<userData>` root — so
-the walk does not reach them, and they are **not in the snapshot**. The classifier has a rule that
-*intends* to copy the vault, but that rule never runs because the file is outside the walked folder.
+**This is now fixed.** The backup explicitly names the two root-level files, so they travel:
+`rama_vault.enc` is copied as-is (it is already encrypted, and stays sealed by your passcode), and
+`rama_vault.salt` travels re-encrypted into the snapshot exactly as the nucleus salt does. A restore
+returns them to the `<userData>` root, so **your broker credentials and git tokens come back with
+everything else** — no re-entry needed.
 
-**What this means in practice:** a restore today brings back the store, the knowledge base and the
-lesson repertoire, but you will have to **re-enter your broker credentials and git tokens** on the
-new machine. Everything else returns; the credentials do not.
-
-**Being fixed, pending one decision:** whether the vault should travel in backups is a security
-trade-off (it is encrypted, but including it means a stolen backup plus a cracked passcode would also
-expose the credentials, not just the store). That decision is the master's. If the answer is yes, the
-fix is small — present the two root-level files to the snapshot; `rama_vault.enc` is already
-classified as copy-as-is ciphertext, and the vault salt travels the same way the nucleus salt already
-does.
+**The trade-off, named honestly:** because the vault now travels, a stolen backup *plus* a cracked
+passcode would expose the credentials, not only the store. The store already travelled under that
+same passcode, so this widens that one scenario rather than creating a new one, and the mitigation is
+unchanged: a strong passcode and Argon2. If you would rather the vault *not* travel (re-enter
+credentials on each new machine), that is a one-line reversal — say so.
 
 ---
 
@@ -95,8 +94,8 @@ The restore engine is **Varaha** (`electron/lib/varahaService.cjs`), and it is b
    folder** and **refuses to overwrite** an existing data directory unless you explicitly allow it —
    so a restore can never silently clobber a running installation.
 3. **Unlock.** Start Rāma and unlock with your **passcode**. The restored salt plus your passcode
-   derive the same keys, so the vault and store open exactly as they did on the old machine. (Until
-   the gap in §4 is closed, re-add your broker credentials and git tokens here.)
+   derive the same keys, so the vault and store open exactly as they did on the old machine —
+   including your broker credentials and git tokens (§4).
 
 > The entry point for running a restore (an in-app screen versus a command for a brand-new machine) is
 > being finalised — see §6. The service and its guards are built and tested; only the button that
@@ -105,14 +104,12 @@ The restore engine is **Varaha** (`electron/lib/varahaService.cjs`), and it is b
 
 ---
 
-## 6. Two decisions still open (for the master)
+## 6. One decision still open (for the master)
 
-1. **Should the credential vault travel in backups?** (§4 / spec 221.8.) Yes → the small egress fix is
-   applied with tests. No → credentials are re-entered on each new machine, by design, and this guide
-   stands as written.
-2. **How is a restore invoked?** (spec 221.7.) On a brand-new machine there is no vault, no account
-   and no signed-in master, so the normal tier-0 gate cannot apply and the recovery phrase is the
-   only credential. Options: (a) phrase-as-authority, from a first-run screen or a
-   `start.cjs --restore` command; (b) a tier-0 in-app restore for a *running* machine only; (c) both.
+**How is a restore invoked?** (spec 221.7.) On a brand-new machine there is no vault, no account and
+no signed-in master, so the normal tier-0 gate cannot apply and the recovery phrase is the only
+credential that exists. Options: (a) phrase-as-authority, from a first-run screen or a
+`start.cjs --restore` command; (b) a tier-0 in-app restore for a *running* machine only; (c) both.
 
-Once these are settled, this runbook's §5 gets a concrete, click-by-click entry point.
+Once this is settled, §5 gets a concrete, click-by-click entry point. (The earlier open question —
+whether the vault travels — is resolved in §4: it does.)

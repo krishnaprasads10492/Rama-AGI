@@ -77,6 +77,19 @@ section('master\u2019s record is kept, and only in ciphertext');
     M.plan(['data/knowledge/a.md']).copy.length === 0);
 }
 
+// ─── The userData-root vault files travel too (Section 221.9) ───────────────────────────────────
+section('the credential vault and its salt are classified, not refused');
+{
+  // These live at the userData ROOT, outside the data/ walk, and the backup now names them so they
+  // travel. The vault is copied as-is ciphertext; its salt travels re-encrypted like rama.salt.
+  check('rama_vault.enc is ciphertext (copied as-is, still sealed by the passcode)', cls('rama_vault.enc') === 'ciphertext');
+  check('rama_vault.salt is encrypt (re-encrypted into the snapshot, like rama.salt)', cls('rama_vault.salt') === 'encrypt');
+  check('neither vault file is refused', cls('rama_vault.enc') !== 'never' && cls('rama_vault.salt') !== 'never');
+  check('the salt reason explains why it must travel', /derive the vault key/i.test(M.classify('rama_vault.salt').why));
+  // The never-rules still win: a vault file renamed to look like a secret is still refused.
+  check('a file named like a credential is still refused even near the vault name', cls('rama_vault.token') === 'never');
+}
+
 // ─── An unclassified file is refused, not guessed at ────────────────────────────────────────────
 section('the default is refusal');
 {

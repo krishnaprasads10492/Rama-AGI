@@ -305,6 +305,29 @@ let liveResult = null;
     !/notes|config|data\//.test(fs.files.get(`D:/Rama-Backups/${folder}/SNAPSHOT.json`).toString('utf8')));
 }
 
+// ─── 6b. The userData-root vault files travel via extraFiles (Section 221.9) ────────────────────────
+console.warn('\n  -- the credential vault, outside the data/ walk, travels only when named --');
+{
+  // The vault and its salt live at the userData ROOT (C:/ here), OUTSIDE the C:/data walk, so the
+  // walk never reaches them — that was the 221.8 gap.
+  const seed = {
+    'C:/data/knowledge/notes.md': 'master notes',
+    'C:/data/system/config.json': '{"a":1}',
+    'C:/rama_vault.enc': 'vault-ciphertext-bytes',
+    'C:/rama_vault.salt': 'vault-salt-bytes-0123456789',
+  };
+  const without = run.run(deps({ fs: fakeFs(seed) }).d);
+  check('without extraFiles the vault is NOT in the backup (reproduces the 221.8 gap)',
+    without.ok === true && without.written === 2, String(without.written));
+
+  const withVault = run.run(deps({ fs: fakeFs(seed), d: { extraFiles: ['rama_vault.enc', 'rama_vault.salt'] } }).d);
+  check('with extraFiles the two root-level vault files travel too', withVault.ok === true && withVault.written === 4, String(withVault.written));
+
+  // Best-effort: a named file that cannot be read is skipped, not a backup failure.
+  const partial = run.run(deps({ fs: fakeFs(seed), d: { extraFiles: ['rama_vault.enc', 'does-not-exist.enc'] } }).d);
+  check('a named-but-missing extra file is skipped, not a failure', partial.ok === true && partial.written === 3, String(partial.written));
+}
+
 // ─── 7. Repetition: the whole reason for 208.1 ─────────────────────────────────────────────────────
 console.warn('\n  -- a second run must not invalidate the first --');
 {
