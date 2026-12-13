@@ -161,15 +161,19 @@ section('respondPlan — the ordered inward response');
   check('no step reaches outward — none strikes, scans or probes',
     plan.steps.every((s) => !/strike|scan|probe|retaliat|attack|exfiltrat|counter/i.test(s.action)));
 
-  // UPGRADE 219.9.2 — the auto-only-at-high rule is encoded in the plan, not left to the wiring.
-  check('a HIGH-confidence incident authorises autonomy: auto',
-    D.respondPlan({ recognised: 'x', confidence: 'high' }).autonomy === 'auto');
-  check('a MEDIUM-confidence incident is report-and-hold, never auto',
-    D.respondPlan({ recognised: 'x', confidence: 'medium' }).autonomy === 'report-and-hold');
+  // 216.10 — autonomy requires BOTH high confidence AND that the human cannot handle the attack.
+  check('HIGH confidence AND human-cannot-handle authorises autonomy: auto',
+    D.respondPlan({ recognised: 'x', confidence: 'high', humanCannotHandle: true }).autonomy === 'auto');
+  check('HIGH confidence ALONE now reports and holds — a human can still handle it',
+    D.respondPlan({ recognised: 'x', confidence: 'high' }).autonomy === 'report-and-hold');
+  check('MEDIUM confidence is report-and-hold even if the human cannot handle it (confidence still required)',
+    D.respondPlan({ recognised: 'x', confidence: 'medium', humanCannotHandle: true }).autonomy === 'report-and-hold');
   check('an incident with NO confidence defaults to report-and-hold (the safe default)',
     D.respondPlan({ recognised: 'x' }).autonomy === 'report-and-hold');
   check('an unknown confidence value does not become auto',
-    D.respondPlan({ recognised: 'x', confidence: 'exposed' }).autonomy === 'report-and-hold');
+    D.respondPlan({ recognised: 'x', confidence: 'exposed', humanCannotHandle: true }).autonomy === 'report-and-hold');
+  check('the plan explains why it may or may not act (autonomyReason)',
+    /human/i.test(D.respondPlan({ recognised: 'x', confidence: 'high' }).autonomyReason));
 
   // INTEROP, proven end to end: the assimilation handoff feeds astraDoctrine.assimilate.
   const lesson = A.assimilate(plan.assimilation);

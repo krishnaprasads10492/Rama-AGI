@@ -292,13 +292,17 @@ const RESPONSE_STEPS = Object.freeze(['decoy', 'terminate', 'preserve', 'assimil
  * assimilate, each step with its reversibility and withdrawal. The final step is shaped for
  * `astraDoctrine.assimilate`, so the two interoperate without this module importing it.
  *
- * The auto-only-at-high rule of 219.6 is encoded HERE rather than left to the wiring: `autonomy` is
- * 'auto' only when the incident's confidence is HIGH, and 'report-and-hold' for medium, unknown or
- * absent confidence — the safe default. The wiring must honour `autonomy` and never act on its own
- * below high, so the lock-out guard of 219.3.1 is structural.
+ * THE AUTONOMY RULE, as master decided it (Section 216.10, refining 219.6). Master: "Autonomous
+ * mitigation when human interference cannot handle the attack." So the DEFAULT, even at high
+ * confidence, is to REPORT AND HOLD for the human; `autonomy` is 'auto' ONLY when the incident is
+ * BOTH high-confidence AND the human cannot handle it (absent, unreachable, or overwhelmed by a
+ * relentless attack). Anything else holds. This is stricter than the old auto-at-high rule — it adds
+ * the human-cannot-handle gate — and it keeps the lock-out guard of 219.3.1 structural: Rāma does not
+ * act on its own while a human still can. `humanCannotHandle` is supplied by the (gated) wiring from
+ * runtime signals; here it defaults to false, so the safe outcome — report and hold — is the default.
  *
- * @param {{recognised?:string, at?:string, confidence?:string}} incident
- * @returns {{confidence:string, autonomy:string, steps:object[], assimilation:object}}
+ * @param {{recognised?:string, at?:string, confidence?:string, humanCannotHandle?:boolean}} incident
+ * @returns {{confidence:string, autonomy:string, autonomyReason:string, steps:object[], assimilation:object}}
  */
 function respondPlan(incident = {}) {
   const recognised = typeof incident.recognised === 'string' && incident.recognised
@@ -306,8 +310,14 @@ function respondPlan(incident = {}) {
     : 'forced-entry';
   const confidence = incident.confidence === CONFIDENCE.HIGH ? CONFIDENCE.HIGH
     : (incident.confidence === CONFIDENCE.MEDIUM ? CONFIDENCE.MEDIUM : 'unknown');
-  // Auto-respond ONLY at high confidence; anything less reports and holds for master (219.6).
-  const autonomy = confidence === CONFIDENCE.HIGH ? 'auto' : 'report-and-hold';
+  // Autonomous mitigation ONLY when high-confidence AND the human cannot handle it (Section 216.10).
+  const humanCannotHandle = incident.humanCannotHandle === true;
+  const autonomy = (confidence === CONFIDENCE.HIGH && humanCannotHandle) ? 'auto' : 'report-and-hold';
+  const autonomyReason = autonomy === 'auto'
+    ? 'high confidence AND human intervention cannot handle the attack (216.10)'
+    : (confidence !== CONFIDENCE.HIGH
+      ? 'below high confidence — reported and held for the human'
+      : 'high confidence, but a human can still handle it — reported and held');
   const steps = [
     Object.freeze({
       step: 'decoy',
@@ -337,6 +347,7 @@ function respondPlan(incident = {}) {
   return Object.freeze({
     confidence,
     autonomy,
+    autonomyReason,
     steps: Object.freeze(steps),
     assimilation: Object.freeze({
       at: typeof incident.at === 'string' ? incident.at : null,
