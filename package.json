@@ -93,6 +93,7 @@
     "verify:foulplay": "cd ai_backend && python -m tests.test_foulplay",
     "verify:dharma": "cd ai_backend && python -m tests.test_dharma",
     "verify:candidates": "cd ai_backend && python -m tests.test_strategy_candidates",
+    "verify:flow": "cd ai_backend && python -m tests.test_flow",
     "verify:broker-accounts": "node scripts/verifyBrokerAccounts.cjs",
     "verify:broker-accounts-ui": "node scripts/verifyBrokerAccountsUi.mjs",
     "verify:engine-setup": "node scripts/verifyEngineSetup.cjs",
