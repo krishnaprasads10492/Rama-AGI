@@ -424,5 +424,39 @@ spec_nostop = copy.deepcopy(spec_b); spec_nostop["exit"]["stopPct"] = None
 sn = B.signal_now({"spec": spec_nostop}, met)
 check("a strategy with no stop is flagged unsized, never given an invented size", sn.get("unsized") is True and sn["units"] == 0)
 
+# ═══ evolution flows into the SAME ranked gauntlet (Section 223.12) ═════════════════════════════════
+print("\n--- explore='evolved': bred candidates compete under the same gates, raising the bar ---")
+trend_e = SB.trend_series(5000, seed=1)
+lib_r, _ = evolve(trend_e)                                  # library only
+ev_r, ev_c = evolve(trend_e, explore="evolved")             # library + bred candidates
+
+gen_specs = [s for s in ev_c["specs"] if s["template"].startswith("evolved:")]
+check("explore='evolved' appends bred candidates to the library", len(gen_specs) >= 5, str(len(gen_specs)))
+check("the library is still present alongside them",
+      any(not s["template"].startswith("evolved:") for s in ev_c["specs"]))
+check("each bred candidate carries its own provenance meta", all("meta" in s for s in gen_specs))
+check("adding candidates RAISES the family trial count, so the bar rises rather than falls",
+      ev_r["familyTrials"] > lib_r["familyTrials"], f"{ev_r['familyTrials']} vs {lib_r['familyTrials']}")
+
+ev_rows = [x for k in ("ranked", "insufficient", "unvalidated", "excluded") for x in ev_r[k]]
+bred_rows = [x for x in ev_rows if x["id"].startswith("evolved:")]
+check("the bred candidates are judged and appear in the result, not crashed", len(bred_rows) >= 1, str(len(bred_rows)))
+check("a bred candidate's claim is marked 'evolved', never 'published' or 'measured'",
+      all((x.get("claim") or {}).get("evidence") == "evolved" for x in bred_rows),
+      str([(x.get("claim") or {}).get("evidence") for x in bred_rows][:3]))
+check("a bred candidate has no expected shape (it has no author to state one)",
+      all(x.get("shape") is None for x in bred_rows))
+check("every row still carries a verdictClass, bred or library", all("verdictClass" in x for x in ev_rows))
+check("the library's own winner survives the larger search",
+      row_of(ev_r, "livermore_breakout")[0] == "ranked")
+
+# THE HONESTY PROPERTY (Section 223.12): more candidates must NOT manufacture a demonstrated winner on noise.
+noise_demo = 0
+for seed in (1, 2):
+    nr, _ = evolve(SB.noise_series(4000, seed=seed), explore="evolved")
+    noise_demo += nr["counts"][F.DEMONSTRATED]
+check("on pure noise, NOTHING is demonstrated even with the bred candidates added (generation never lowers the bar)",
+      noise_demo == 0, f"{noise_demo} demonstrated")
+
 print(f"\n  {_pass} passed, {_fail} failed\n")
 sys.exit(1 if _fail else 0)

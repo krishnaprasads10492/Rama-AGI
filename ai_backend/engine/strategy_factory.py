@@ -37,11 +37,13 @@ try:                                    # pragma: no cover - import shape, not l
     from . import strategy_library as _lib
     from . import strategy_rank as _rank
     from . import strategy_spec as _ss
+    from . import strategy_candidates as _cand
 except Exception:                       # pragma: no cover
     import strategy_eval as _se
     import strategy_library as _lib
     import strategy_rank as _rank
     import strategy_spec as _ss
+    import strategy_candidates as _cand
 
 # A fold whose training window is shorter than this share of the series, or holds fewer eligible trades than
 # MIN_TRAIN_TRADES, cannot choose a parameter from evidence. It is SKIPPED AND REPORTED, never silently kept.
@@ -54,8 +56,14 @@ EMBARGO_FRAC = _se.DEFAULT_EMBARGO_FRAC
 # `explore: "wider"` multiplies every template's exit by these. Declared, small, and counted as trials.
 EXIT_GRID = (0.67, 1.0, 1.5)
 
-EXPLORE = ("library", "wider")
+EXPLORE = ("library", "wider", "evolved")
 SIDES = ("long", "short", "both")
+
+# `explore: "evolved"` adds machine-bred candidates (strategy_candidates) alongside the library, so
+# evolution flows into the SAME ranked gauntlet. Each is concrete (one variant), so it adds one to the
+# family trial count and therefore raises the bar every candidate must clear (Section 223.12): generation
+# widens the search, it never lowers the standard of proof.
+EVOLVED_CANDIDATES = 24
 
 
 def _net(gross: float, cost: "_se.CostModel") -> float:
@@ -122,7 +130,19 @@ def candidate_specs(*, symbol: str, exchange: str = "NSE", interval: str = "1d",
                 refused.append({"template": tid, "reason": "; ".join(x["why"] for x in v["blocked"])})
                 continue
             specs.append({"template": tid, "spec": v["spec"], "warnings": v["warnings"],
-                          "exitScale": None if explore == "library" else b["exit"]})
+                          "exitScale": b["exit"] if explore == "wider" else None})
+
+    # EVOLUTION FLOWS INTO THE SAME GAUNTLET (Section 223.12). The library specs just built are the
+    # seeds; strategy_candidates breeds new ones by mutation/recombination, each concrete and carrying
+    # its own provenance in `meta` so `evolve` can judge it without a library entry. They are appended,
+    # not substituted, so the library still competes and the family trial count (and so the bar) rises.
+    if explore == "evolved" and specs:
+        bred = _cand.generate([s["spec"] for s in specs], max_candidates=EVOLVED_CANDIDATES)
+        if bred.get("ok"):
+            for g in bred["candidates"]:
+                specs.append({"template": g["id"], "spec": g["spec"], "warnings": g.get("warnings", []),
+                              "exitScale": None, "meta": g["meta"]})
+
     return {"ok": True, "specs": specs, "refused": refused}
 
 
@@ -244,6 +264,40 @@ def _label_horizon(spec: dict) -> int:
     return int(ex.get("maxBars") or 0) or 20
 
 
+def _resolve_provenance(tid: str, variants: list, entry_meta: Optional[dict]):
+    """
+    The name, claim, expected shape and default-variant index for a template OR a bred candidate.
+
+    A LIBRARY template resolves against `_lib`, exactly as before: its published claim, its expected
+    shape, and the variant whose entry params equal the author's stated ones (the default when no fold
+    can choose). A BRED candidate (Section 223.12) is not in the library, so its provenance comes from
+    the entry's `meta` and it is judged on walk-forward evidence alone - no published claim, no expected
+    shape, and one concrete variant, so the default is index 0.
+    """
+    t = _lib.TEMPLATES.get(tid)
+    if t is not None:
+        claim = {"source": t["source"]["author"], "work": t["source"]["work"],
+                 "year": t["source"]["year"], "text": t["claim"], "evidence": _lib.PUBLISHED}
+        stated = _lib.build(tid, symbol="X", interval=variants[0]["interval"], include_sweep=False)
+        stated_blocks = [(b["id"], tuple(sorted(b["params"].items()))) for b in stated["entry"]["blocks"]]
+        default_index = 0
+        for i, v in enumerate(variants):
+            vb = [(b["id"], tuple(sorted(b["params"].items()))) for b in v["entry"]["blocks"]]
+            if vb == stated_blocks:
+                default_index = i
+                break
+        return t["name"], claim, _lib.expected_shape(tid), default_index
+
+    gm = entry_meta or {}
+    gc = gm.get("claim") or {}
+    claim = {"source": gc.get("author", "evolved candidate"),
+             "work": gc.get("work", "bred from the library by mutation/recombination"),
+             "year": gc.get("year"),
+             "text": gc.get("text", "no published provenance; judged on walk-forward evidence alone"),
+             "evidence": "evolved"}
+    return gm.get("name", tid), claim, None, 0
+
+
 def evolve(bars: list, entries: list, cost: "_se.CostModel", *, folds: int = DEFAULT_FOLDS,
            provenance: Optional[dict] = None, measured_on: Optional[str] = None) -> dict:
     """
@@ -258,26 +312,18 @@ def evolve(bars: list, entries: list, cost: "_se.CostModel", *, folds: int = DEF
         return {"ok": False, "reason": f"{n} bars is too few to hold anything out; need {MIN_BARS}.", "bars": n}
 
     by_template: dict = {}
+    meta_by_template: dict = {}
     for e in entries:
         by_template.setdefault(e["template"], []).extend(_ss.expand_sweep(e["spec"]))
+        # A bred candidate (Section 223.12) carries its provenance here, because it is not in the
+        # library; a library entry has no `meta` and resolves against `_lib.TEMPLATES` as before.
+        meta_by_template.setdefault(e["template"], e.get("meta"))
 
     family = sum(len(v) for v in by_template.values())
     candidates, notes = [], []
     for tid, variants in by_template.items():
-        t = _lib.TEMPLATES[tid]
-        claim = {"source": t["source"]["author"], "work": t["source"]["work"], "year": t["source"]["year"],
-                 "text": t["claim"], "evidence": _lib.PUBLISHED}
+        name, claim, expected, default_index = _resolve_provenance(tid, variants, meta_by_template.get(tid))
         horizon = max(_label_horizon(v) for v in variants)
-
-        # The author's stated parameters: the variant whose entry params equal the template's own.
-        stated = _lib.build(tid, symbol="X", interval=variants[0]["interval"], include_sweep=False)
-        stated_blocks = [(b["id"], tuple(sorted(b["params"].items()))) for b in stated["entry"]["blocks"]]
-        default_index = 0
-        for i, v in enumerate(variants):
-            vb = [(b["id"], tuple(sorted(b["params"].items()))) for b in v["entry"]["blocks"]]
-            if vb == stated_blocks:
-                default_index = i
-                break
 
         wf = walk_forward(variants, bars, cost, default_index=default_index, folds=folds, label_horizon=horizon)
 
@@ -292,12 +338,12 @@ def evolve(bars: list, entries: list, cost: "_se.CostModel", *, folds: int = DEF
         trials = len(variants)
         if not wf["ok"]:
             candidates.append({
-                "id": tid, "name": t["name"], "template": tid, "claim": claim, "measuredOn": measured_on,
+                "id": tid, "name": name, "template": tid, "claim": claim, "measuredOn": measured_on,
                 "inSample": None, "outOfSample": None, "variantsTried": trials, "needs": needs,
                 "whyNot": ("it made no trades on this series" if not base_trades else
                            "no fold produced a trade to score"),
                 "folds": wf["folds"], "skipped": wf["skipped"], "foldsPositive": 0, "foldsScored": 0,
-                "shape": _lib.expected_shape(tid),
+                "shape": expected,
             })
             continue
 
@@ -325,11 +371,11 @@ def evolve(bars: list, entries: list, cost: "_se.CostModel", *, folds: int = DEF
 
         positive = sum(1 for f in wf["folds"] if (f["expectancyPct"] or 0) > 0)
         candidates.append({
-            "id": tid, "name": t["name"], "template": tid, "claim": claim, "measuredOn": measured_on,
+            "id": tid, "name": name, "template": tid, "claim": claim, "measuredOn": measured_on,
             "inSample": ins, "outOfSample": oos, "tuned": wf["tuned"], "needs": needs,
             "stored": stored, "variantsTried": trials, "fallbacks": wf["fallbacks"],
             "folds": wf["folds"], "skipped": wf["skipped"], "foldsPositive": positive,
-            "foldsScored": len(wf["folds"]), "shape": _lib.expected_shape(tid),
+            "foldsScored": len(wf["folds"]), "shape": expected,
         })
 
     ranking = _rank.rank(candidates)
