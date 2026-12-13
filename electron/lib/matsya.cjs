@@ -80,6 +80,12 @@ const RULES = Object.freeze([
     why: 'readiness and system state: not secret by design, still an inventory' },
   { test: /(^|[/\\])shared[/\\](capabilities|loyalty-tripwire)\.json$/i, cls: 'encrypt',
     why: 'the capability matrix and the tripwire baseline — what Rāma may do and what master approved' },
+  { test: /(^|[/\\])stockmind[/\\]/i, cls: 'encrypt',
+    why: 'StockMind\u2019s learned state — the strategy book, the resolved-outcome meta-learner weights '
+      + 'and the trained model artifacts — is master\u2019s own evolution and the thing a new machine '
+      + 'must recover to keep evolving; WHICH of these travel is chosen at the call site, this rule only '
+      + 'says HOW a carried path may leave (Section 223.10). The `never` rules above still win, so a '
+      + 'token or key dropped under stockmind/ is refused, not kept' },
 
   // EVERYTHING ELSE UNDER `data/`, and this rule was added because running the classifier over the
   // real tree refused `data/field-evidence.json` for want of a rule — which is master's own record,
@@ -227,4 +233,25 @@ function lines(p) {
   return out;
 }
 
-module.exports = { classify, plan, manifest, verify, lines, RULES, CLASSES };
+/**
+ * Which of StockMind's on-disk files are LEARNED STATE worth carrying into a snapshot (Section
+ * 223.10). Pure, and deliberately separate from `classify`: `classify` says HOW a path may leave,
+ * this says WHICH stockmind paths are worth the snapshot's size. The learned state is the trained
+ * model artifacts under `stockmind/models/` and the derived/learned directories under
+ * `stockmind/history/` (`_strategies`, `_outcomes`, `_ledger`, `_derivatives`). The raw OHLCV bars
+ * under `stockmind/history/<EXCHANGE>/` are re-fetchable and are deliberately dropped, so evolution
+ * travels across machines and versions without the price CSVs bloating every encrypted backup.
+ *
+ * @param {string} rel  a classifier-relative POSIX path, e.g. `stockmind/models/featureset.json`
+ * @returns {boolean}   true if the path is learned state and should be named for the snapshot
+ */
+function isLearnedStatePath(rel) {
+  const p = String(rel || '');
+  if (p.startsWith('stockmind/models/')) return true;
+  // An underscore-prefixed directory directly under history/ is derived/learned state, not a raw
+  // exchange directory (which is a bare EXCHANGE code like NSE/ or BSE/).
+  if (/^stockmind\/history\/_[^/]+\//.test(p)) return true;
+  return false;
+}
+
+module.exports = { classify, plan, manifest, verify, lines, isLearnedStatePath, RULES, CLASSES };

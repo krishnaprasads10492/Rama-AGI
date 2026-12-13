@@ -328,6 +328,44 @@ console.warn('\n  -- the credential vault, outside the data/ walk, travels only 
   check('a named-but-missing extra file is skipped, not a failure', partial.ok === true && partial.written === 3, String(partial.written));
 }
 
+// ─── 6c. StockMind's learned state travels when named; the classifier still governs (Section 223.10) ─
+console.warn('\n  -- StockMind evolution rides the snapshot via extraFiles, raw bars left to the caller --');
+{
+  // The learned state lives at the userData ROOT under stockmind/, outside the C:/data walk, so
+  // main.cjs selects it with matsya.isLearnedStatePath and names it here as pre-selected extraFiles.
+  const seed = {
+    'C:/data/system/store.enc': 'ciphertext-at-rest',
+    'C:/stockmind/models/featureset.json': '{"v":1}',
+    'C:/stockmind/history/_outcomes/meta-learner.json': '{"w":[0.3,0.7]}',
+    'C:/stockmind/history/_strategies/book.json': '[{"id":"sma"}]',
+  };
+  const learned = [
+    'stockmind/models/featureset.json',
+    'stockmind/history/_outcomes/meta-learner.json',
+    'stockmind/history/_strategies/book.json',
+  ];
+  const base = run.run(deps({ fs: fakeFs(seed) }).d);
+  check('without the learned state named, only the data/ store travels (the gap)',
+    base.ok === true && base.written === 1, String(base.written));
+
+  const withLearned = run.run(deps({ fs: fakeFs(seed), d: { extraFiles: learned } }).d);
+  check('with the learned state named, the three evolution artifacts travel too (1 + 3)',
+    withLearned.ok === true && withLearned.written === 4, String(withLearned.written));
+
+  // The classifier still governs what the caller names: a token-named file under stockmind/ is
+  // readable, so it is NAMED, but `never`-classed, so the plan refuses it and it is never written.
+  const guardedFs = fakeFs({ ...seed, 'C:/stockmind/models/access_token.json': 'nope' });
+  const guarded = run.run(deps({
+    fs: guardedFs,
+    d: { extraFiles: [...learned, 'stockmind/models/access_token.json'] },
+  }).d);
+  check('a token-named stockmind file is named and readable but still not written',
+    guarded.ok === true && guarded.written === 4, String(guarded.written));
+  check('and the refused file\u2019s bytes never reach any blob',
+    ![...guardedFs.files.keys()].some((k) => k.includes('/blobs/')
+      && guardedFs.files.get(k).toString('utf8').includes('nope')), 'secret leaked into a blob');
+}
+
 // ─── 7. Repetition: the whole reason for 208.1 ─────────────────────────────────────────────────────
 console.warn('\n  -- a second run must not invalidate the first --');
 {

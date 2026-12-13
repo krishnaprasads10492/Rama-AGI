@@ -90,6 +90,52 @@ section('the credential vault and its salt are classified, not refused');
   check('a file named like a credential is still refused even near the vault name', cls('rama_vault.token') === 'never');
 }
 
+// ─── StockMind's evolution travels so a new machine keeps learning (Section 223.10) ─────────────
+section('StockMind\u2019s learned state is classified encrypt, and the never-rules still win over it');
+{
+  // The learned state the backup carries. The classifier says only HOW these may leave (encrypt);
+  // WHICH of them are chosen is isLearnedStatePath, tested next.
+  for (const p of [
+    'stockmind/models/lgbm_direction.txt',
+    'stockmind/models/featureset.json',
+    'stockmind/history/_strategies/book.json',
+    'stockmind/history/_outcomes/meta-learner.json',
+    'stockmind/history/_ledger/ledger.json',
+    'stockmind/history/_derivatives/memo.json',
+  ]) {
+    check(`encrypt: ${p}`, cls(p) === 'encrypt', cls(p));
+  }
+  // A raw OHLCV bar is SAFE to back up (encrypt); it is excluded by SELECTION at the call site, not
+  // by its class. The two concerns are kept separate on purpose.
+  check('a raw OHLCV bar is also encrypt-class (its exclusion is a size choice, not a class)',
+    cls('stockmind/history/NSE/RELIANCE__1d.csv') === 'encrypt', cls('stockmind/history/NSE/RELIANCE__1d.csv'));
+  // The never/ciphertext rules above the stockmind rule still win over it.
+  check('a credential-named file under stockmind/ is still refused', cls('stockmind/models/access_token.json') === 'never');
+  check('a private key under stockmind/ is still refused', cls('stockmind/history/server.key') === 'never');
+  check('an .enc under stockmind/ is ciphertext, caught before the stockmind rule',
+    cls('stockmind/models/blob.enc') === 'ciphertext');
+}
+
+// ─── The selection of WHICH stockmind files travel (Section 223.10) ─────────────────────────────
+section('only the learned state is selected; the re-fetchable raw bars are dropped');
+{
+  const keep = M.isLearnedStatePath;
+  // KEPT: the evolution a new machine must recover.
+  check('model artifacts are kept', keep('stockmind/models/lgbm_direction.txt') === true);
+  check('the featureset manifest is kept', keep('stockmind/models/featureset.json') === true);
+  check('the strategy book is kept', keep('stockmind/history/_strategies/book.json') === true);
+  check('the meta-learner weights are kept', keep('stockmind/history/_outcomes/meta-learner.json') === true);
+  check('the judgement ledger is kept', keep('stockmind/history/_ledger/ledger.json') === true);
+  check('the memoised flows are kept', keep('stockmind/history/_derivatives/memo.json') === true);
+  // DROPPED: the raw OHLCV bars, which are large and re-fetchable.
+  check('a raw NSE bar file is NOT selected', keep('stockmind/history/NSE/RELIANCE__1d.csv') === false);
+  check('a raw BSE bar file is NOT selected', keep('stockmind/history/BSE/500325__1d.csv') === false);
+  check('a bar meta file is NOT selected', keep('stockmind/history/NSE/RELIANCE__1d.meta.json') === false);
+  // Unrelated paths and junk are not selected.
+  check('a data/ path is not mistaken for stockmind state', keep('data/knowledge/notes.md') === false);
+  check('an empty or null path is not selected and does not throw', keep('') === false && keep(null) === false);
+}
+
 // ─── An unclassified file is refused, not guessed at ────────────────────────────────────────────
 section('the default is refusal');
 {

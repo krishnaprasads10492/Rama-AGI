@@ -694,6 +694,7 @@ function registerRefresh(ipcMain) {
     const core = require('./cryptoCore.cjs');
     const keyStore = require('./lib/matsyaKeyStore.cjs');
     const matsyaKey = require('./lib/matsyaKey.cjs');
+    const matsyaRules = require('./lib/matsya.cjs');
     const state = require('./lib/matsyaState.cjs');
 
     const userData = app.getPath('userData');
@@ -746,6 +747,34 @@ function registerRefresh(ipcMain) {
       } catch { return null; }
     };
 
+    /**
+     * STOCKMIND'S EVOLUTION, NAMED SO IT TRAVELS (Section 223.10).
+     *
+     * The engine's learned state lives at `<userData>/stockmind`, a sibling of `<userData>/data`,
+     * so the data/ walk never reaches it and a backup captured master's records but not the
+     * evolution. It is named here the way the vault is, but SELECTIVELY: only the LEARNED state is
+     * carried — the trained model artifacts under `stockmind/models/`, and the derived/learned
+     * directories under `stockmind/history/` (`_strategies`, `_outcomes`, `_ledger`,
+     * `_derivatives`). The raw OHLCV bars under `stockmind/history/<EXCHANGE>/` are DROPPED: they are
+     * large and re-fetchable, and the meta-learner evolves from resolved outcomes (which travel), not
+     * from re-reading raw bars, so excluding them loses no capability. The classifier only says HOW a
+     * carried path may leave; this selection says WHICH, beside the vault selection, because it is a
+     * policy about size and re-fetchability, not about secrecy. The WHICH predicate lives beside the
+     * classifier in matsya.cjs (`isLearnedStatePath`) so it is pure and directly tested.
+     */
+    const stockmindFiles = (() => {
+      try {
+        const root = path.join(userData, 'stockmind');
+        if (!fs.existsSync(root)) return [];
+        return matsyaRun.walk({
+          root,
+          prefix: 'stockmind',
+          readDir: (p) => fs.readdirSync(p),
+          lstat: (p) => fs.lstatSync(p),
+        }).files.filter(matsyaRules.isLearnedStatePath);
+      } catch { return []; }
+    })();
+
     return matsyaRun.run({
       unlocked: () => core.isUnlocked(),
       phraseRecord: () => (facts.phraseRecorded ? { fingerprint: facts.phraseFingerprint } : null),
@@ -776,7 +805,8 @@ function registerRefresh(ipcMain) {
       // never reaches them (Section 221.9). Name them for the backup; matsyaRun includes them only if
       // readable, so a machine with no vault yet is unaffected. `rama_vault.enc` is copied as-is
       // ciphertext; `rama_vault.salt` travels re-encrypted, exactly as rama.salt already does.
-      extraFiles: ['rama_vault.enc', 'rama_vault.salt'],
+      // `stockmindFiles` carries the engine's learned state so evolution rides Road 2 (Section 223.10).
+      extraFiles: ['rama_vault.enc', 'rama_vault.salt', ...stockmindFiles],
       write: (p, bytes) => {
         fs.mkdirSync(path.dirname(p), { recursive: true });
         fs.writeFileSync(p, bytes);

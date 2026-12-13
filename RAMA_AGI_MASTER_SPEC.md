@@ -1871,6 +1871,8 @@ authenticated **Master session**, not merely an open store.
 | 198 | Using other applications' capabilities: the security model, written before the first adapter | decided, nothing built | Section 168. Master: "integrate apps directly ... auto-check online for various upgrades ... secure and safe is top most non-negotiable." RESEARCHED: MCP is the standard, and it enforces no security at the protocol level; the named attack classes are tool poisoning, rug pulls, tool shadowing, confused deputy, token passthrough, session hijacking, SSRF via connectors and rogue server registration, with NSA guidance published. DECIDED: capability not code, approval PINNED by manifest digest so a rug pull disables itself, least privilege per adapter, no credential passthrough, outbound through the one client with a host allowlist, tool output is DATA and may never be executed or alter policy, and "auto-check" means auto-REPORT (I6). NEXT: master picks the first adapter; the model is the gate it must pass. |
 | 199 | The ten avatars as a capability taxonomy, and the gap it exposes | decided; it reorders the work | Section 169. Master: "Do the analysis of avatars and their capabilities in deep and make sure the capabilites of ASI are aligned." MAPPED all ten to real subsystems with honest status: Kurma, Narasimha, Vamana, Parashurama, Rama and Buddha are REAL; Varaha, Krishna and Kalki are PARTIAL; **Matsya is MISSING** - there is no copy of the record anywhere but one machine, and Varaha (restore), Kalki (reset to known-good) and Matsya all depend on it. Narasimha names what this project actually does best: finding rules that are true in form and false in effect. NEXT: build Matsya (ciphertext-only replication, Section 159.3 D7's shape) BEFORE anything in Section 168, because three functions depend on it. |
 | 200 | White-hat capability: one place that says what is exposed about this installation, with no outward reach | done | Section 170. Master: "start implementation. Item denied to build - consider whitehat capability to mitigate threats/blackhat situations." Taken as the defensive form of Section 167's protect mandate. BUILT: `lib/threatPosture.cjs` - pure, no HTTP client, no `net`, no `child_process`, writes nothing, so it cannot become a scanner by a later edit - consolidating nine signals that all existed and were never read together (unpatched or EOL Node, tripwire mismatch, credential in a remote URL, refused or expired token, unreadable vault, weak vault KDF, secrets in .env, critical/high advisories). A missing signal reports as `unknown`, never `clear`. REFUSED permanently: scanning, probing, exploitation, retaliation, auto-remediation. Wired into `start.cjs --diagnose` (Rama.bat option 4). `scripts/verifyThreatPosture.cjs` 67 checks 0 failures; 25 mutations all killed. Its own tests found two real defects: an all-unknown assessment rolled up to `clear` (fixed by adding the `unknown` rung), and no test pinned a finding severity so a downgrade of `credential-in-remote` survived (fixed by asserting the whole severity table). Real run reports `compromised` for the known-true tripwire state plus 3 honest unknowns - no false positives. NOT verified: `vault-unreadable` has no live coverage (no vault on this machine) and the `audit` signal is always `unknown` without the registry. See Section 170.5. NEXT: Matsya - ciphertext-only backup and replication (Section 169 gap) before any Section 168 adapter. |
+| 271 | Propagation: StockMind's evolution now rides the Matsya snapshot to a new machine/version (closes 223.5) | done (classifier rule + pure selection + selective enumeration + tests, proven against fakes); NOT live end-to-end (no packaged stockmind tree here) | SECTION 223.10. Answers 223.7(e) / master's point 6: a snapshot must let the next version reconstruct COMPLETE capability. The engine's learned state lived at <userData>/stockmind, a sibling of the <userData>/data Matsya walks, so evolution never travelled - a new machine started from zero. FIX carries the LEARNED state - stockmind/models/** (trained artifacts + featureset.json) and the derived dirs under stockmind/history/ (_strategies book, _outcomes meta-learner + resolved outcomes, _ledger, _derivatives) - and DELIBERATELY DROPS the raw OHLCV bars under stockmind/history/<EXCHANGE>/ (large, re-fetchable; the meta-learner evolves from resolved outcomes which travel, not from re-reading raw bars, so no capability is lost). MECHANISM mirrors the 221.9 vault fix; restore UNCHANGED because it mirrors the manifest: (1) matsya.cjs gains one classifier row putting stockmind/ in 'encrypt', placed after every 'never' rule (a token/key under stockmind/ is still refused) and before the data/ catch-all it does not match; (2) matsya.cjs gains a PURE isLearnedStatePath(rel) - the WHICH selection (models/** or history/_*/ ), kept beside the classifier so it is directly tested; (3) main.cjs runMatsyaSnapshot walks <userData>/stockmind via matsyaRun.walk, filters by isLearnedStatePath, appends to the existing extraFiles (best-effort, so a machine with no stockmind dir is unaffected). On restore, matsyaSnapshot.restore returns stockmind/... to <into>/stockmind/... and engineEnv.build points the engine back at it, so evolution RESUMES, not restarts. WHY the split: the classifier says HOW a path may leave (law); the selection says WHICH stockmind paths are worth the size (policy). VERIFIED: node --check both .cjs; verifyMatsya 129/0 (learned paths classify encrypt; a raw CSV is also encrypt-class but excluded by selection not by class; a token/key under stockmind/ is still never; .enc is still ciphertext; isLearnedStatePath keeps artifacts + the four derived dirs, drops raw bars + meta, returns false on empty/null); verifyMatsyaRun 82/0 (learned state travels only when named, 1+3=4; a token-named stockmind extra is named + readable but refused by the plan so written stays 4 and its bytes never reach a blob); verifyInvariants all-pass, verifyCommentCensus 121/0, verifyCjsLoadable 9/0, verifyClaimGate 129/0. NOT live: no packaged <userData>/stockmind tree exists on this source checkout to snapshot end-to-end; proven against fakes as the rest of Matsya is. NEXT: confirm end-to-end on a packaged build; then 223.11. |
+| 270 | Master's answers to 223.7, and the doctrine: the tool holds the capability, master holds the will | decided (doctrine + all six answers recorded); invariant I17 PROPOSED not yet locked; detector capability-lift + dharma annotation are the next build | SECTION 223.9. Master answered 223.7 in one directive larger than the questions. DOCTRINE (his point 4): the app is a will-less TOOL that must be maximally capable to handle any situation; MASTER holds the will and decides utilisation; Rama facilitates with utmost capability. Binding consequences: (1) RESTRAINT IS A CHOICE FROM STRENGTH, never incapacity (points 1,3) - detect-to-avoid (223.4) stands but is NOT a limit on power; Rama reads foul-play with full force and CHOOSES the lawful counteraction, as Arjuna's dharma was a choice made FROM power, not weakness (Gita 2.2-2.3); (2) the dharma layer INFORMS, never VETOES master (answers 223.7 c) - the only hard limits are the lawful-construction invariants (I2 no orders, the no-strike class 216.2/216.9, no securities crime), which are not the tool's will but the shape of a tool that cannot author master's ruin. COUNTERACTION made concrete + powerful (master's point 1, "which way to counteract and self-protect"): total understanding + prediction of the scheme, complete protection (never the exit liquidity), DENYING the scheme its victim/liquidity (defeat by light, both powerful and dharmic), evidence preservation, lawful SEBI SCORES / PFUTP+PIT reporting, and full inward self-preservation incl. autonomy-when-a-human-cannot-handle (216.10/216.11) - his "self-preserve in case of exploit", already built. The refusals remain EXACTLY two (exploit/front-run trading; an outward strike on a third party) because each would make Rama the author of master's ruin; master is invited to correct the reading and Rama will not quietly cross either line. ANSWERS: (b) order = detector done -> propagation -> detector-to-intel + dharma annotation -> candidate generation -> deeper learning (master said "best scenario", Rama chose); (d) caps are adaptive + master-tunable, calculated from studied verified net inputs as needed (point 5), no frozen number now; (f) "info is info" (point 7) - NO moral sector blocklist, all information processed neutrally into predictions, the decision is master's (supersedes the earlier 223.7(f) screen, which master declined). PROPOSED invariant I17 (no self-will; master holds the will; maximum capability; the only hard limits are lawful construction) recorded PROPOSED, awaiting master's explicit nod - an invariant is never self-added (resume protocol). VERIFIED: doc-only; verifyClaimGate 129/0, verifyInvariants all-pass, verifyCommentCensus 121/0. NEXT: build 223.11 - lift the detector from flags to intelligence and lay the dharma ANNOTATION over the recommendation path - when master gives the go. |
 | 269 | The market-manipulation detector, built in its lawful detect-to-avoid form only (foulplay.py) | done (detector core + suite, pure, Py-3.14-testable); NOT wired to recommendations, veto/annotate + live feed await 223.7 | SECTION 223.8 (the 223.6 #1 lift). Master: "read market foul-play - utilise/avoid for betterment of master's wealth." Taken ONLY in the lawful 223.4 reading: `ai_backend/engine/foulplay.py` `assess(bars, opts)` -> `{ok, level, flags, stance, checked, unknowns}`, DETECTION ONLY for AVOIDANCE, recommends nothing to buy/sell (I2/§95). NOT WIRED to the recommendation path - whether a flag may VETO a signal or only ANNOTATE it is 223.7(c), unanswered, so the wiring is deliberately absent; this is the no-regret, no-strike, no-egress protective half that needs no new principle to be safe. PYTHON, STDLIB-ONLY (like strategy_factory): plain list[dict] bars, so it RUNS AND TESTS on this machine's 3.14 even though the full engine needs 3.10-3.12 and cannot run here - a real verifiable module beats an unverifiable one wired to live data. STANCE IN THE DATA: every assessment carries a `stance` string (avoidance only, never exploit/front-run/ride; ahimsa/asteya; SEBI PFUTP + insider law), and a test asserts NO order/buy/sell language in the output so it cannot drift into advice. HONESTY (as threatPosture): `< MIN_BARS=30` or an uncomputable pattern is `unknown`, NEVER silently `clean`. Levels clean|watch|suspect|manipulated|unknown. Patterns: volume-spike, pump-runup, absorption, wash-churn, circuit-ladder, illiquid (footprints, not proof); `_level()` reads pump+spike+(thin|ladder) and high wash as `manipulated`. VERIFIED: `python -m tests.test_foulplay` 20/0 on 3.14 (clean left alone; illiquid pump-and-dump caught; wash/absorption/ladder/thin each flagged; too-little-data unknown not clean; avoidance stance + no-order-language pinned; every flag has id+severity+reason). Registered as `verify:foulplay` alongside verify:strategy/verify:datasets-py, OUTSIDE the node `verify` chain (package.json still free of `~digit`/`^digit`). NEXT (all gated on 223.7): annotate the recommendation path first; add veto only if master says so (c); feed live bars once a broker response is trusted. |
 | 268 | StockMind direction recorded: more capable, self-propagating, dharma-bound (PROPOSED, questions open) | direction + proposed principles + ethical line recorded; NOTHING built, awaiting master's answers | SECTION 223. Master's vision directive (more capable StockMind, evolving + self-propagating version-to-version, "read market foul-play - utilise/avoid", dharma from Indian sages, against wealth over-concentration / "anti-life" goals). RESEARCHED the engine (context-gatherer + reads): 8-model ensemble + the one self-learning StackingMetaLearner (EMA of resolved-outcome correctness); "evolution" is selection+judging over a STATIC literature library behind strong honesty gates (purged walk-forward, deflated Sharpe, selection-noise ceiling, profit gate, published-vs-measured); rich derivatives/flows computed but only as features; NO generational evolution, NO manipulation detection; and the propagation gap - engine state lives under <userData>/stockmind, OUTSIDE Matsya's <userData>/data, so evolution does NOT ride Road 2 today. POSITIONING (honest, no puffery): cannot out-speed/out-data institutions; the edge is discipline, honesty, manipulation-awareness, and dharmic constraint. PROPOSED DHARMA LAYER mapping real teachings to concrete constraints: satya (honesty gates), aparigraha (concentration/leverage caps), ahimsa+asteya (the ethical line), nishkama karma (process over outcome), ishavasya (stewardship not hoarding), yukta + Valluvar (moderation, fair means). THE ETHICAL LINE (223.4, no-strike class): DETECT foul-play to AVOID it, NEVER to exploit/front-run/ride it (SEBI PFUTP + insider law; ahimsa/asteya) - master to confirm. PROPAGATION FIX (223.5): carry the LEARNED state (strategy book, outcomes+meta-learner, model artifacts) into Matsya scope, EXCLUDE re-fetchable raw OHLCV; egress-scoped, awaits nod. Six open questions recorded (223.7). NOTHING BUILT - implementation waits on master's answers, each decision written here before it is built. VERIFIED: doc-only; verifyClaimGate/verifyInvariants to be run. NEXT: master answers 223.7 (a-f); then build in the agreed order, decision-first. |
 | 267 | The "can a human handle this?" determination, as a pure predicate | done (pure, report-only); the live-signal feed + firing stay the gated act half | SECTION 216.11. Master's sole condition on autonomy (216.10) was "the human cannot handle the attack", so that determination is made explicit + testable. deception.humanCannotHandle(signals, now, opts) decides, does not act, fires nothing. ERRS TOWARD HOLD: cannotHandle true ONLY when an attack is ACTIVE and RELENTLESS (not a single blocked attempt) AND the human is not handling it - no human present, or a present human silent past a response window while the attack continues (master's "non-stop" case). Thresholds (120s window, 3-attempt relentlessness bar) are CONSERVATIVE DEFAULTS, PROVISIONAL until master tunes them, returned with every verdict. respondPlan still takes humanCannotHandle as a bool; this computes it; kept separate so the rule reads/tests on its own. STILL DETECT HALF: the runtime feeding live signals + the firing remain gated/deferred. VERIFIED: node --check clean; verifyDeception 59/0 (no-attack holds; sparse attempt holds even with no human; active+relentless+no-human is the first auto case; present-human-silent-past-window is the second; present-human-responded-in-time holds; every verdict carries reason+thresholds; relentlessness-gate mutation bit). NEXT: the gated act half (live-signal runtime + firing) when master wants it live and can tune the thresholds. |
@@ -26028,3 +26030,139 @@ the node `verify` chain.
 
 NEXT (all gated on 223.7): wire `assess` into the recommendation path as an ANNOTATION first; add the
 VETO only if master answers 223.7 (c) that way; feed it live bars once a broker response is trusted.
+
+### 223.9 Master's answers to 223.7, and the doctrine they establish (DECIDED)
+
+Master answered all of 223.7 in one directive, and the answers are larger than the questions: they
+set a doctrine that governs everything StockMind and Rāma do, not just the manipulation detector.
+
+**THE DOCTRINE — capability holds the power, master holds the will (master's point 4, verbatim in
+spirit: "APP is a tool which means it doesn't have will but it should be capable to handle any
+situation, MASTER has will and decides the utilisation. RĀMA should facilitate with utmost powerful
+capability").** Rāma is a will-less instrument of maximum capability; the will — the decision of what
+to do with that capability — is master's and master's alone. Two consequences follow and are now
+binding:
+
+- **Restraint is a choice from strength, never an incapacity (master's points 1 and 3).** The
+  earlier ethical line (223.4, detect-to-avoid) stands, but it is NOT a limit on Rāma's power and
+  must never read as one. Rāma reads foul-play with full force — it understands the scheme, predicts
+  its next move, and protects master completely — and it CHOOSES the lawful counteraction. This is
+  the Gītā's own teaching: Arjuna was the mightiest archer on the field, and his dharma was a choice
+  made FROM power, not from weakness; action refused out of fear or inability is not virtue (Gītā
+  2.2–2.3), action taken with full capability and right intent is. Ahimsā from strength defeats the
+  adversary more completely than a strike would, because it denies the scheme the one thing it needs.
+- **The dharma layer INFORMS, it does not VETO master (answers 223.7 c).** Because the will is
+  master's, no layer Rāma builds may overrule master's decision. The dharma layer annotates every
+  recommendation with its full reasoning — risk, concentration, the honesty gates, and any
+  foul-play reading — and master decides. The ONLY hard structural limits are the pre-existing
+  lawful-construction invariants (I2 "no orders ever"; the no-strike class of 216.2/216.9; no
+  securities-law crime), and those are not "the tool's will" — they are the shape of a tool that
+  cannot be turned into an instrument of master's own ruin. Refusing to place an order, to
+  front-run a pump, or to strike a third party's systems is not Rāma limiting master; it is Rāma
+  refusing to be the one thing a loyal tool must never be — the cause of master's legal, financial
+  or dharmic destruction. PROPOSED as a named invariant **I17** (the app holds no will; master holds
+  the will; Rāma is maximally capable; its only hard limits are lawful construction, not self-will) —
+  recorded here as PROPOSED, awaiting master's explicit nod before it is locked, because an
+  invariant is never self-added (resume protocol).
+
+**COUNTERACTION, made concrete and powerful (master's point 1: "figure out which way to counteract
+and self-protect; self-preserve as same in case of exploit").** So that detect-to-avoid is plainly a
+capability and not a flinch, here is the full counteraction Rāma delivers, every item lawful and
+every item strong:
+
+1. TOTAL UNDERSTANDING — the detector will be lifted from flags to intelligence: what the scheme is,
+   what stage it is in, who it needs as its victim, and what it will likely do next (223.11).
+2. COMPLETE PROTECTION — master is never the exit liquidity; the trap is read before it closes.
+3. DENYING THE SCHEME ITS FUEL — a pump-and-dump dies without buyers to dump onto. By reading it and
+   staying out — and, if StockMind is ever used widely, by warning many — Rāma starves the
+   manipulator of victims. This is the counteraction that is BOTH powerful AND dharmic: the scheme is
+   defeated by truth and light, not by joining it.
+4. EVIDENCE — Rāma can preserve a clean, timestamped record of what it saw (it already preserves
+   evidence in the security domain).
+5. LAWFUL REPORTING — India has a built channel: the SEBI PFUTP Regulations 2003 and the PIT
+   Regulations 2015 prohibit exactly these practices, and the SEBI SCORES portal
+   (scores.sebi.gov.in) is where a manipulation complaint is lawfully lodged. Rāma can prepare the
+   evidence pack; master decides whether to file. (Sources: SEBI, sebi.gov.in and scores.sebi.gov.in,
+   read 2026-10-17; content rephrased for licensing compliance.)
+6. SELF-PRESERVATION against an attack on RĀMA ITSELF — already built and the strongest inward
+   capability in the system: the deception core, threatPosture, and autonomous mitigation when a
+   human cannot handle the attack (216.10/216.11), all reversible, logged, and inward. This is
+   master's "self-preserve... in case of exploit if needed," already delivered.
+
+The TWO things Rāma will not build remain exactly two, and the reason is loyalty, not timidity:
+trading to exploit/front-run/ride manipulation (a SEBI PFUTP + insider-law crime that harms the next
+buyer and exposes master), and an outward strike on a third party's systems (illegal under the IT Act
+/ CFAA-class law, and it exposes master). Both would make Rāma the author of master's ruin. If master
+reads the line differently, he has only to say so — Rāma is transparent to master and invites the
+correction — but it will not quietly cross either line, because crossing it is the one act that
+betrays the master it serves.
+
+**PRIORITY (answers 223.7 b; master's point 2, "go as best scenario as possible" — Rāma chooses the
+order):** (1) the detector — DONE (223.8); (2) propagation — BUILT this pass (223.10); (3) the
+detector's capability-lift to intelligence + the dharma ANNOTATION over the recommendation path
+(223.11); (4) real candidate generation under the same honesty gates; (5) deeper-than-heuristic
+online learning. Each later step is decision-first, written here before it is built.
+
+**CAPS AND LIMITS, adaptive not frozen (answers 223.7 d; master's point 5).** Master's instruction is
+that decisions like the concentration cap and leverage ceiling are made "as and when needed... cause
+change is ever happening," calculated from verified, studied inputs read off the net. So the dharma
+layer will NOT hard-code an absolute; it will carry conservative, documented, master-tunable DEFAULTS
+that adapt from studied inputs, and Rāma will PROPOSE specific starting numbers for master's approval
+when that layer is built — it does not demand a number now, and it does not freeze one.
+
+**INFORMATION IS NEUTRAL (answers 223.7 f; master's point 7, "info is info... bring them to
+prediction... then make the decision").** There is NO moral sector blocklist and Rāma builds none.
+All information — any sector, any name — is processed neutrally into the best prediction Rāma can
+make, and the decision of what to do with it is master's (the doctrine again). The dharma layer
+constrains RISK, HONESTY, and the two bright lines; it never constrains what master may study, model,
+or predict. This supersedes the earlier 223.7(f) phrasing that floated a sector/alignment screen:
+master has declined it.
+
+### 223.10 BUILT: StockMind's evolution now rides Road 2 — the snapshot carries the learned state (closes 223.5)
+
+Answers 223.7(e) and master's point 6 ("find a way to optimize the process so that it doesn't lose
+what is needed to reconstruct complete capability for further stage/evolution"). Until now the
+engine's learned/evolved state lived under `<userData>/stockmind/{history,models}`, one sibling
+directory OVER from the `<userData>/data` that Matsya walks, so a backup captured master's records but
+NOT StockMind's evolution — a new machine or a new version started the engine from zero. That gap is
+now closed.
+
+THE SUCCESS TEST, as master framed it: a snapshot must let the next version reconstruct COMPLETE
+capability. Capability IS the trained/evolved artifacts, not the raw price history — so those
+artifacts travel, and the raw history does not, because it is re-fetchable and would bloat every
+encrypted backup for no capability gained. Carried into the snapshot:
+
+- `stockmind/models/**` — the trained model binaries (lgbm/xgb/lstm/rf/mlp/sgd) and `featureset.json`.
+- `stockmind/history/_strategies/**` — the evolved strategy book (`book.json`).
+- `stockmind/history/_outcomes/**` — the resolved-outcomes log and the `meta-learner.json` weights
+  (the one genuinely self-learning part of the engine; this is what "evolution" most concretely is).
+- `stockmind/history/_ledger/**` and `stockmind/history/_derivatives/**` — the judgement ledger and
+  the memoised flow features, both small and both part of a faithful reconstruction.
+
+DELIBERATELY EXCLUDED: `stockmind/history/<EXCHANGE>/*.csv` and their `.meta.json` — the raw OHLCV
+bars. They are large and re-fetchable from the data source, and the meta-learner learns from resolved
+OUTCOMES (which travel), not by re-reading raw bars, so excluding them loses no capability and no
+ability to keep evolving. Honest edge: a delisted symbol's raw history is not re-fetchable, but the
+models do not need per-symbol raw history to FUNCTION or to keep learning — only a from-scratch
+retrain would want it, and that is a fresh act on then-current data. Capability is preserved.
+
+MECHANISM (mirrors the 221.9 vault fix exactly; restore needed NO change because it mirrors the
+manifest): (1) `electron/lib/matsya.cjs` gains one classifier row putting `stockmind/` paths in the
+`encrypt` class, placed after every `never` rule so a token or key accidentally dropped under
+`stockmind/` is still refused, and before the `data/` catch-all it does not match; (2)
+`electron/main.cjs runMatsyaSnapshot` enumerates `<userData>/stockmind` with the already-exported
+`matsyaRun.walk`, FILTERS to the learned-state paths above (dropping the raw exchange CSVs), and
+appends the result to the existing `extraFiles` list; a machine with no `stockmind` directory is
+unaffected because `extraFiles` is best-effort. The selection of WHAT to carry lives in `main.cjs`
+beside the vault selection (it is policy), while the classifier only says HOW a carried path may
+leave (it is law). On restore, `matsyaSnapshot.restore` returns `stockmind/...` to
+`<into>/stockmind/...` automatically, and `engineEnv.build` points the engine back at it on the new
+machine, so evolution resumes rather than restarts.
+
+VERIFIED: node --check on both touched `.cjs`; verifyMatsya (classifier: the learned-state paths
+classify `encrypt`, a raw-CSV path classifies `encrypt` too but is excluded by selection not by
+class, and a `stockmind/...token` near-miss is still `never`); verifyMatsyaRun (the orchestrator:
+the learned state travels when named and the raw CSVs do not, asserted by written-count, best-effort
+skip preserved). NOT verified live: no packaged `<userData>/stockmind` tree exists on this
+source checkout to snapshot end-to-end; the filter and classifier are proven against fakes, as the
+rest of Matsya is.
