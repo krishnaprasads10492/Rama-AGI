@@ -258,5 +258,46 @@ try:
 finally:
     shutil.rmtree(ROOT, ignore_errors=True)
 
+# ═══ survivor-seeding: evolving breeds from the book's stored winners (Section 223.15) ═════════════
+print("\n--- run_evolve(explore='evolved', root=...) breeds from the book's survivors ---")
+SURV_ROOT = tempfile.mkdtemp(prefix="rama-svc-surv-")
+try:
+    survivor = SS.validate_spec({
+        "name": "SURVIVOR-X", "symbol": "TEST", "exchange": "NSE", "interval": "1d", "side": "long",
+        "entry": {"op": "all", "blocks": [{"id": "rsi_band", "params": {"period": 10, "level": 35, "side": "below"}}]},
+        "exit": {"stopPct": 2.5, "targetPct": 8.0, "maxBars": 30}, "sizing": {"capital": 200000, "riskPct": 1.0},
+    })["spec"]
+    sid = B.strategy_id(survivor)
+    book = {"schema": B.SCHEMA, "updatedAt": None, "strategies": [
+        {"id": sid, "template": "survivor", "name": "SURVIVOR-X", "symbol": "TEST", "exchange": "NSE",
+         "interval": "1d", "spec": B._frozen(survivor), "claim": None, "baseline": None, "current": None,
+         "status": B.WATCH, "storedAt": None, "storedOnBar": None, "updatedAt": None, "history": [], "notes": ""}]}
+    B._save(SURV_ROOT, book)
+    loader = lambda s, e, i: SB.trend_series(1500, seed=1)
+
+    SV.clear_runs()
+    seeded = SV.run_evolve(loader, symbol="TEST", capital=200000, explore="evolved", root=SURV_ROOT)
+    SV.clear_runs()
+    plain = SV.run_evolve(loader, symbol="TEST", capital=200000, explore="evolved", root=None)
+    check("evolving with a book root reads the stored survivor as a seed", seeded.get("survivorsSeeded") == 1,
+          str(seeded.get("survivorsSeeded")))
+    check("evolving without a root seeds no survivor", plain.get("survivorsSeeded") == 0)
+
+    def _ev(r):
+        return {x["id"] for k in ("ranked", "insufficient", "unvalidated", "excluded")
+                for x in r[k] if x["id"].startswith("evolved:")}
+    check("the survivor changes which candidates are bred - each version breeds from what worked",
+          _ev(seeded) != _ev(plain))
+
+    SV.clear_runs()
+    empty_root = tempfile.mkdtemp(prefix="rama-empty-")
+    missing = SV.run_evolve(loader, symbol="TEST", capital=200000, explore="evolved", root=empty_root)
+    check("a missing or empty book does not block evolving (breeds from the library alone)",
+          missing["ok"] is True and missing.get("survivorsSeeded") == 0, str(missing.get("reason")))
+    shutil.rmtree(empty_root, ignore_errors=True)
+finally:
+    SV.clear_runs()
+    shutil.rmtree(SURV_ROOT, ignore_errors=True)
+
 print(f"\n  {_pass} passed, {_fail} failed")
 sys.exit(1 if _fail else 0)

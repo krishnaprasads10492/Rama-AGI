@@ -146,16 +146,43 @@ def _book_error(exc: Exception) -> dict:
     return {"ok": False, "corrupt": isinstance(exc, _book.BookCorrupt), "reason": str(exc)}
 
 
+def _survivor_seeds(root: Optional[str], symbol: str, exchange: str, interval: str) -> Optional[list]:
+    """
+    The stored winners for THIS instrument, as seed specs for the generator (Section 223.15).
+
+    Read-only. A corrupt or missing book is not fatal to evolving - it just means there is nothing to
+    breed from yet, so the run falls back to the library seeds alone.
+    """
+    if not root:
+        return None
+    try:
+        seeds = [e["spec"] for e in _book.list_all(root)
+                 if e.get("spec") and e.get("symbol") == symbol
+                 and e.get("exchange") == exchange and e.get("interval") == interval]
+    except _book.BookCorrupt:
+        return None
+    return seeds or None
+
+
 # ── Evolve ────────────────────────────────────────────────────────────────────
 
 def run_evolve(load_bars: LoadBars, *, symbol: str, exchange: str = "NSE", interval: str = "1d",
                capital: float = 100000.0, risk_pct: float = 1.0, instrument: Optional[str] = None,
                lot_size: Optional[int] = None, side: str = "both", horizon: Optional[str] = None,
-               explore: str = "library", templates: Optional[list] = None, folds: int = _factory.DEFAULT_FOLDS) -> dict:
-    """Generate, walk-forward judge and rank. Stores nothing: the result is cached for `keep`."""
+               explore: str = "library", templates: Optional[list] = None, folds: int = _factory.DEFAULT_FOLDS,
+               root: Optional[str] = None) -> dict:
+    """
+    Generate, walk-forward judge and rank. Stores nothing: the result is cached for `keep`.
+
+    `root` is optional and read-only here: when `explore="evolved"` and a book root is given, the stored
+    winners for THIS symbol/exchange/interval seed the generator, so each run breeds from what actually
+    survived rather than only from the static library (Section 223.15). Reading survivors is not storing;
+    a corrupt or missing book simply means the run breeds from the library alone.
+    """
+    seed_specs = _survivor_seeds(root, symbol, exchange, interval) if explore == "evolved" else None
     cand = _factory.candidate_specs(symbol=symbol, exchange=exchange, interval=interval, capital=capital,
                                     risk_pct=risk_pct, instrument=instrument, lot_size=lot_size, side=side,
-                                    horizon=horizon, explore=explore, templates=templates)
+                                    horizon=horizon, explore=explore, templates=templates, seed_specs=seed_specs)
     if not cand.get("ok"):
         return cand
     if not cand["specs"]:
@@ -178,7 +205,8 @@ def run_evolve(load_bars: LoadBars, *, symbol: str, exchange: str = "NSE", inter
     run_id = uuid.uuid4().hex[:12]
     out = dict(result, runId=run_id, symbol=symbol, exchange=exchange, interval=interval, bars=have,
                firstBar=bars[0]["date"], lastBar=bars[-1]["date"], costBasis=basis, refused=cand["refused"],
-               explore=explore, seconds=round(time.time() - started, 1), measuredOn=measured_on,
+               explore=explore, survivorsSeeded=len(seed_specs or []),
+               seconds=round(time.time() - started, 1), measuredOn=measured_on,
                params={"capital": capital, "riskPct": risk_pct, "side": side, "horizon": horizon,
                        "instrument": instrument, "lotSize": lot_size})
     with _lock:

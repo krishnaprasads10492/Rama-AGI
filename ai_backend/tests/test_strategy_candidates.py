@@ -131,5 +131,23 @@ mixed = GEN.generate([seedA, {}, {"entry": {"blocks": []}}], seed=1, max_candida
 check("an unusable seed is skipped, the good one is still used", mixed["ok"] and mixed["seeds"] == 1,
       str(mixed.get("seeds")))
 
+# ─── survivors seed the generator: breeding from what worked (Section 223.15) ─────────────────────
+print("--- a survivor can seed the generator, and parentage is tracked ---")
+survivor = SS.validate_spec({
+    "name": "SURVIVOR-X", "symbol": "RELIANCE", "exchange": "NSE", "interval": "1d", "side": "long",
+    "entry": {"op": "all", "blocks": [{"id": "rsi_band", "params": {"period": 10, "level": 35, "side": "below"}}]},
+    "exit": {"stopPct": 2.5, "targetPct": 8.0, "maxBars": 30}, "sizing": {"capital": 200000, "riskPct": 1.0},
+})
+check("the survivor fixture is a valid, backtestable spec", survivor["ok"] and not survivor["blocked"],
+      str(survivor["errors"]) + str(survivor["blocked"]))
+survivor = survivor["spec"]
+only = GEN.generate([survivor], seed=1, max_candidates=10)
+check("a single survivor seed is used (a seed pool of one)", only["ok"] and only["seeds"] == 1)
+check("every candidate bred from one seed is a mutation of THAT survivor, named as its parent",
+      all(c["origin"]["op"] == "mutate" and c["origin"]["parents"] == ["SURVIVOR-X"] for c in only["candidates"]),
+      str([c["origin"]["parents"] for c in only["candidates"][:3]]))
+check("adding a survivor to a library seed grows the seed pool",
+      GEN.generate([seedA])["seeds"] == 1 and GEN.generate([seedA, survivor])["seeds"] == 2)
+
 print(f"\n  {_pass} passed, {_fail} failed\n")
 sys.exit(1 if _fail else 0)

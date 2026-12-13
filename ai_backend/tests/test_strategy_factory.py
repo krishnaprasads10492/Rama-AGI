@@ -458,5 +458,21 @@ for seed in (1, 2):
 check("on pure noise, NOTHING is demonstrated even with the bred candidates added (generation never lowers the bar)",
       noise_demo == 0, f"{noise_demo} demonstrated")
 
+# ═══ survivor-seeding: candidate_specs breeds from supplied survivors, not only the library (223.15) ═
+print("\n--- explore='evolved' breeds from supplied survivor seeds too ---")
+surv = SS.validate_spec({
+    "name": "SURVIVOR-X", "symbol": "TEST", "exchange": "NSE", "interval": "1d", "side": "long",
+    "entry": {"op": "all", "blocks": [{"id": "rsi_band", "params": {"period": 10, "level": 35, "side": "below"}}]},
+    "exit": {"stopPct": 2.5, "targetPct": 8.0, "maxBars": 30}, "sizing": {"capital": 200000, "riskPct": 1.0},
+})["spec"]
+with_s = F.candidate_specs(symbol="TEST", explore="evolved", seed_specs=[surv])
+without_s = F.candidate_specs(symbol="TEST", explore="evolved")
+ev_with = {s["template"] for s in with_s["specs"] if s["template"].startswith("evolved:")}
+ev_without = {s["template"] for s in without_s["specs"] if s["template"].startswith("evolved:")}
+check("a supplied survivor seed is accepted and bred candidates are still produced", len(ev_with) >= 5, str(len(ev_with)))
+check("the survivor seed genuinely changes which candidates are bred", ev_with != ev_without)
+check("seed_specs is ignored outside explore='evolved' (no bred candidates in a library run)",
+      not any(s["template"].startswith("evolved:") for s in F.candidate_specs(symbol="TEST", seed_specs=[surv])["specs"]))
+
 print(f"\n  {_pass} passed, {_fail} failed\n")
 sys.exit(1 if _fail else 0)

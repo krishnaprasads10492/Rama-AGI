@@ -78,7 +78,8 @@ def _sharpe_of(gross: list, cost: "_se.CostModel") -> Optional[float]:
 def candidate_specs(*, symbol: str, exchange: str = "NSE", interval: str = "1d", capital: float = 100000.0,
                     risk_pct: float = 1.0, instrument: Optional[str] = None, lot_size: Optional[int] = None,
                     side: str = "both", horizon: Optional[str] = None, explore: str = "library",
-                    templates: Optional[Iterable[str]] = None) -> dict:
+                    templates: Optional[Iterable[str]] = None,
+                    seed_specs: Optional[list] = None) -> dict:
     """
     The strategies to try, as validated specs, plus every one that was refused and why.
 
@@ -136,8 +137,14 @@ def candidate_specs(*, symbol: str, exchange: str = "NSE", interval: str = "1d",
     # seeds; strategy_candidates breeds new ones by mutation/recombination, each concrete and carrying
     # its own provenance in `meta` so `evolve` can judge it without a library entry. They are appended,
     # not substituted, so the library still competes and the family trial count (and so the bar) rises.
+    #
+    # SURVIVOR-SEEDING (Section 223.15): `seed_specs` are strategies that already worked - the book's
+    # stored winners, supplied by the caller - so each version breeds from what actually survived, not
+    # only from the static library. They join the seed pool; the gates are unchanged, so a bred
+    # descendant of a survivor still has to clear the raised bar like any other candidate.
     if explore == "evolved" and specs:
-        bred = _cand.generate([s["spec"] for s in specs], max_candidates=EVOLVED_CANDIDATES)
+        seeds = [s["spec"] for s in specs] + [s for s in (seed_specs or []) if isinstance(s, dict)]
+        bred = _cand.generate(seeds, max_candidates=EVOLVED_CANDIDATES)
         if bred.get("ok"):
             for g in bred["candidates"]:
                 specs.append({"template": g["id"], "spec": g["spec"], "warnings": g.get("warnings", []),
