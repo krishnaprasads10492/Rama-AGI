@@ -32,6 +32,9 @@ from typing import Optional
 
 LEVELS = ("clean", "watch", "suspect", "manipulated", "unknown")
 SEVERITY = ("low", "medium", "high")
+# How sure the manipulation READING is — not how clean the stock is. 'none' means there is nothing
+# to be confident about (clean) or nothing to read (unknown), which is different from low confidence.
+CONFIDENCE = ("none", "low", "medium", "high")
 
 # The stance is part of the data, so a caller cannot read a detection as a trading opportunity.
 STANCE = ("Detection is for AVOIDANCE only: stay out, size down, or treat this as exit-liquidity "
@@ -190,9 +193,11 @@ def assess(bars: list, opts: Optional[dict] = None) -> dict:
     """
     opts = opts or {}
     out = {"ok": False, "level": "unknown", "flags": [], "stance": STANCE,
+           "confidence": "none", "intel": None,
            "checked": len(bars) if isinstance(bars, list) else 0, "unknowns": []}
     if not isinstance(bars, list) or len(bars) < MIN_BARS:
         out["unknowns"].append(f"need at least {MIN_BARS} bars to judge; had {out['checked']}")
+        out["intel"] = _intel([], "unknown")
         return out
 
     flags = []
@@ -209,6 +214,8 @@ def assess(bars: list, opts: Optional[dict] = None) -> dict:
     out["ok"] = True
     out["flags"] = flags
     out["level"] = _level(flags)
+    out["confidence"] = _confidence(flags, out["level"])
+    out["intel"] = _intel(flags, out["level"])
     return out
 
 
@@ -245,3 +252,67 @@ def _level(flags: list) -> str:
     if highs >= 1 or mediums >= 2:
         return "suspect"
     return "watch"
+
+
+def _confidence(flags: list, level: str) -> str:
+    """How sure the READING is. 'high' needs a high-severity flag behind a 'manipulated' level."""
+    if level == "manipulated":
+        return "high" if any(f["severity"] == "high" for f in flags) else "medium"
+    if level == "suspect":
+        return "medium"
+    if level == "watch":
+        return "low"
+    return "none"                                   # clean or unknown: no manipulation reading to rate
+
+
+def _intel(flags: list, level: str) -> dict:
+    """
+    Read the flags AS A SCHEME — this is the lift from a flag to intelligence (Section 223.11).
+
+    It names what the scheme is, the stage it is in, what the operator most likely does next, and
+    WHY staying away protects master. Every reasoning line makes the same point: avoidance here is a
+    choice from understanding, never timidity. No order/buy/sell language — a reading, not advice.
+    """
+    def has(fid: str) -> bool:
+        return any(f["id"] == fid for f in flags)
+
+    if level == "unknown":
+        return {"scheme": None, "stage": None, "likely_next": None,
+                "reasoning": "not enough data was read to judge; this is honestly unknown, not clean"}
+    if not flags:
+        return {"scheme": None, "stage": None, "likely_next": None,
+                "reasoning": "no manipulation footprints on the data checked"}
+
+    pump, spike, thin = has("pump-runup"), has("volume-spike"), has("illiquid")
+    ladder, wash, absorb = has("circuit-ladder"), has("wash-churn"), has("absorption")
+
+    # Strongest, most specific readings first.
+    if pump and spike and (thin or ladder):
+        return {"scheme": "pump-and-dump", "stage": "markup",
+                "likely_next": "a sharp distribution onto the buyers the run-up attracted",
+                "reasoning": "the stock is being walked up on manufactured volume; a buyer here is the "
+                             "exit liquidity the scheme needs, so avoidance is protection, not timidity"}
+    if wash and any(f["id"] == "wash-churn" and f["severity"] == "high" for f in flags):
+        return {"scheme": "wash/round-trip trading", "stage": "manufacturing-volume",
+                "likely_next": "the fake turnover lures momentum buyers before the operator steps away",
+                "reasoning": "huge volume that leaves the price where it began is manufactured interest; "
+                             "it exists to draw a buyer in, so staying out denies it its purpose"}
+    if ladder:
+        return {"scheme": "operator-ladder", "stage": "markup",
+                "likely_next": "a continued walk-up until the operator unwinds, then a fast markdown",
+                "reasoning": "a thin stock walked up by near-limit closes reverses hard once the operator "
+                             "leaves, and the late buyer carries the fall"}
+    if absorb:
+        return {"scheme": "distribution-by-absorption", "stage": "distribution",
+                "likely_next": "supply being unloaded under cover of turnover, a markdown may follow",
+                "reasoning": "heavy volume that goes nowhere is stock changing hands quietly; buying into "
+                             "distribution is buying what an informed holder is leaving behind"}
+    if thin:
+        return {"scheme": "illiquidity-trap", "stage": None,
+                "likely_next": "any size moves the price, and an exit may find no bid",
+                "reasoning": "a thin float is cheaply moved and easily trapped in; size down or stay out"}
+
+    return {"scheme": "unclassified-footprints", "stage": None,
+            "likely_next": "unclear, the footprints do not form one known scheme",
+            "reasoning": "there are manipulation footprints without a single dominant pattern, so treat "
+                         "the name with caution"}

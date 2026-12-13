@@ -131,5 +131,27 @@ check("NO order/buy/sell language anywhere in the output",
 check("every flag has an id, a severity in the ladder, and a reason",
       all(f.get("id") and f.get("severity") in FP.SEVERITY and f.get("why") for f in (p["flags"] + w["flags"] + ab["flags"])))
 
+# ─── intelligence: the flags read as a scheme, not just a flag (Section 223.11) ──────────────────
+print("--- the detector reads as intelligence: scheme, stage, next move, why avoidance protects ---")
+check("confidence is always a value in the ladder",
+      all(x["confidence"] in FP.CONFIDENCE for x in (a, p, w, u, t, ld, ab)))
+check("the pump-and-dump is named as a scheme", p["intel"]["scheme"] == "pump-and-dump", str(p["intel"]))
+check("its stage is read as markup", p["intel"]["stage"] == "markup", str(p["intel"]))
+check("it says WHY avoidance protects — master would be the exit liquidity",
+      "exit liquidity" in p["intel"]["reasoning"], p["intel"]["reasoning"])
+check("and the manipulated reading is high confidence", p["confidence"] == "high", p["confidence"])
+check("the wash scheme is named", w["intel"]["scheme"] == "wash/round-trip trading", str(w["intel"]))
+check("a clean series has no scheme and nothing to be confident about",
+      a["intel"]["scheme"] is None and a["confidence"] == "none", str(a["intel"]) + " " + a["confidence"])
+check("too little data reads unknown with a reason, never a silent clean",
+      u["intel"]["scheme"] is None and "unknown" in u["intel"]["reasoning"] and u["confidence"] == "none",
+      str(u["intel"]) + " " + u["confidence"])
+check("every named scheme carries a likely-next move and a reason",
+      all(x["intel"]["likely_next"] and x["intel"]["reasoning"] for x in (p, w, ld, ab) if x["intel"]["scheme"]))
+# The no-order-language rule covers the intelligence text too, across every fixture.
+intel_blob = "".join(str(x["intel"]) for x in (a, p, w, u, t, ld, ab)).lower()
+check("no order/buy/sell language in any intel reading",
+      not any(z in intel_blob for z in ('"buy', ' buy ', 'sell', 'order', 'place ')), intel_blob[:160])
+
 print(f"\n  {_pass} passed, {_fail} failed\n")
 sys.exit(1 if _fail else 0)
