@@ -1871,6 +1871,7 @@ authenticated **Master session**, not merely an open store.
 | 198 | Using other applications' capabilities: the security model, written before the first adapter | decided, nothing built | Section 168. Master: "integrate apps directly ... auto-check online for various upgrades ... secure and safe is top most non-negotiable." RESEARCHED: MCP is the standard, and it enforces no security at the protocol level; the named attack classes are tool poisoning, rug pulls, tool shadowing, confused deputy, token passthrough, session hijacking, SSRF via connectors and rogue server registration, with NSA guidance published. DECIDED: capability not code, approval PINNED by manifest digest so a rug pull disables itself, least privilege per adapter, no credential passthrough, outbound through the one client with a host allowlist, tool output is DATA and may never be executed or alter policy, and "auto-check" means auto-REPORT (I6). NEXT: master picks the first adapter; the model is the gate it must pass. |
 | 199 | The ten avatars as a capability taxonomy, and the gap it exposes | decided; it reorders the work | Section 169. Master: "Do the analysis of avatars and their capabilities in deep and make sure the capabilites of ASI are aligned." MAPPED all ten to real subsystems with honest status: Kurma, Narasimha, Vamana, Parashurama, Rama and Buddha are REAL; Varaha, Krishna and Kalki are PARTIAL; **Matsya is MISSING** - there is no copy of the record anywhere but one machine, and Varaha (restore), Kalki (reset to known-good) and Matsya all depend on it. Narasimha names what this project actually does best: finding rules that are true in form and false in effect. NEXT: build Matsya (ciphertext-only replication, Section 159.3 D7's shape) BEFORE anything in Section 168, because three functions depend on it. |
 | 200 | White-hat capability: one place that says what is exposed about this installation, with no outward reach | done | Section 170. Master: "start implementation. Item denied to build - consider whitehat capability to mitigate threats/blackhat situations." Taken as the defensive form of Section 167's protect mandate. BUILT: `lib/threatPosture.cjs` - pure, no HTTP client, no `net`, no `child_process`, writes nothing, so it cannot become a scanner by a later edit - consolidating nine signals that all existed and were never read together (unpatched or EOL Node, tripwire mismatch, credential in a remote URL, refused or expired token, unreadable vault, weak vault KDF, secrets in .env, critical/high advisories). A missing signal reports as `unknown`, never `clear`. REFUSED permanently: scanning, probing, exploitation, retaliation, auto-remediation. Wired into `start.cjs --diagnose` (Rama.bat option 4). `scripts/verifyThreatPosture.cjs` 67 checks 0 failures; 25 mutations all killed. Its own tests found two real defects: an all-unknown assessment rolled up to `clear` (fixed by adding the `unknown` rung), and no test pinned a finding severity so a downgrade of `credential-in-remote` survived (fixed by asserting the whole severity table). Real run reports `compromised` for the known-true tripwire state plus 3 honest unknowns - no false positives. NOT verified: `vault-unreadable` has no live coverage (no vault on this machine) and the `audit` signal is always `unknown` without the registry. See Section 170.5. NEXT: Matsya - ciphertext-only backup and replication (Section 169 gap) before any Section 168 adapter. |
+| 268 | StockMind direction recorded: more capable, self-propagating, dharma-bound (PROPOSED, questions open) | direction + proposed principles + ethical line recorded; NOTHING built, awaiting master's answers | SECTION 223. Master's vision directive (more capable StockMind, evolving + self-propagating version-to-version, "read market foul-play - utilise/avoid", dharma from Indian sages, against wealth over-concentration / "anti-life" goals). RESEARCHED the engine (context-gatherer + reads): 8-model ensemble + the one self-learning StackingMetaLearner (EMA of resolved-outcome correctness); "evolution" is selection+judging over a STATIC literature library behind strong honesty gates (purged walk-forward, deflated Sharpe, selection-noise ceiling, profit gate, published-vs-measured); rich derivatives/flows computed but only as features; NO generational evolution, NO manipulation detection; and the propagation gap - engine state lives under <userData>/stockmind, OUTSIDE Matsya's <userData>/data, so evolution does NOT ride Road 2 today. POSITIONING (honest, no puffery): cannot out-speed/out-data institutions; the edge is discipline, honesty, manipulation-awareness, and dharmic constraint. PROPOSED DHARMA LAYER mapping real teachings to concrete constraints: satya (honesty gates), aparigraha (concentration/leverage caps), ahimsa+asteya (the ethical line), nishkama karma (process over outcome), ishavasya (stewardship not hoarding), yukta + Valluvar (moderation, fair means). THE ETHICAL LINE (223.4, no-strike class): DETECT foul-play to AVOID it, NEVER to exploit/front-run/ride it (SEBI PFUTP + insider law; ahimsa/asteya) - master to confirm. PROPAGATION FIX (223.5): carry the LEARNED state (strategy book, outcomes+meta-learner, model artifacts) into Matsya scope, EXCLUDE re-fetchable raw OHLCV; egress-scoped, awaits nod. Six open questions recorded (223.7). NOTHING BUILT - implementation waits on master's answers, each decision written here before it is built. VERIFIED: doc-only; verifyClaimGate/verifyInvariants to be run. NEXT: master answers 223.7 (a-f); then build in the agreed order, decision-first. |
 | 267 | The "can a human handle this?" determination, as a pure predicate | done (pure, report-only); the live-signal feed + firing stay the gated act half | SECTION 216.11. Master's sole condition on autonomy (216.10) was "the human cannot handle the attack", so that determination is made explicit + testable. deception.humanCannotHandle(signals, now, opts) decides, does not act, fires nothing. ERRS TOWARD HOLD: cannotHandle true ONLY when an attack is ACTIVE and RELENTLESS (not a single blocked attempt) AND the human is not handling it - no human present, or a present human silent past a response window while the attack continues (master's "non-stop" case). Thresholds (120s window, 3-attempt relentlessness bar) are CONSERVATIVE DEFAULTS, PROVISIONAL until master tunes them, returned with every verdict. respondPlan still takes humanCannotHandle as a bool; this computes it; kept separate so the rule reads/tests on its own. STILL DETECT HALF: the runtime feeding live signals + the firing remain gated/deferred. VERIFIED: node --check clean; verifyDeception 59/0 (no-attack holds; sparse attempt holds even with no human; active+relentless+no-human is the first auto case; present-human-silent-past-window is the second; present-human-responded-in-time holds; every verdict carries reason+thresholds; relentlessness-gate mutation bit). NEXT: the gated act half (live-signal runtime + firing) when master wants it live and can tune the thresholds. |
 | 266 | Upstox read-only market-data client built | done (client core + suite); NOT wired to engine/IPC, candle shape not live-verified | SECTION 222. Master: "go; for this system, read-only." The Upstox connector (declared since 213.4, no client) gets one. READ-ONLY ENFORCED STRUCTURALLY: upstoxClient.cjs call() refuses anything not a GET on a short market-data allowlist (historical-candle, intraday, market-quote ohlc/quotes/ltp), plus an independent ORDER_LIKE guard refusing order/trade/position/holding/funds/profile paths; so a full-access token supplied by mistake still could place no order, and verifyUpstox fails if any mutating path is accepted. Primary protection is the CLOSED read-path allowlist (a mutation broadening it is caught). fetchCandles validates the instrument key (EXCHANGE_SEGMENT|ISIN) and interval before any request, encodes the key in the path, sends the Analytics Token as Authorization: Bearer (never in the URL). Upstox candles share Kite's array order + ISO +05:30 stamp, so the proven parseStamp/toBar makes identical Rama bars (intraday UTC, daily IST), oldest-first, bad ones dropped. INTERVALS HONEST: Upstox v2 has 1minute/30minute/day only, so 1m/30m/1d map and 3m/5m/10m/15m/60m are refused with a message, not approximated. NOT WIRED (engine/IPC + broker picker come in the same tranche as using it, so no credential is stored for a missing capability). NOT LIVE-VERIFIED (no Upstox account here): candle array order + day limits are the documented v2 shape (upstox docs + upstox-java, read 2026-12-01; doc page did not fully render), confirm against a real response before trusting the data. VERIFIED: node --check clean; verifyUpstox 67/0 (no mutating path under any method, broadened-allowlist mutation caught; interval map; key validation pre-request; Bearer in header not URL; candles->bars with bad dropped; error classes); verifyInvariants 186, verifyCjsLoadable, verifyCommentCensus 121, verifyBrokerConnectors 98 green. NEXT: Upstox session IPC + broker picker, then wire bars into the engine once a live response confirms the candle shape. |
 | 265 | Autonomous mitigation decision (216.5 answered): only when a human cannot handle the attack | decided + encoded in respondPlan; the runtime "cannot handle" detector and the firing stay gated | SECTION 216.10. Master: "Autonomous mitigation when human interference cannot handle the attack." The I6 carve-out, narrow: DEFAULT is report-and-hold even at HIGH confidence; autonomy granted ONLY when BOTH high-confidence AND the human cannot handle it (absent/unreachable/overwhelmed by a relentless attack). Actions stay INWARD/REVERSIBLE/LOGGED (decoy, terminate session, revoke credential, preserve evidence, assimilate); NO-STRIKE still absolute (nothing outward even here); Brahmastra full lockdown STAYS master's hand (master said "mitigation" not lockdown). SAFER not looser - it ADDS a gate to the old "auto at high"; every autonomous action is reversible so a wrong "cannot handle" reading costs a re-login not a lockout, preserving 219.3.1. ENCODED: deception.respondPlan returns autonomy:'auto' only when confidence==='high' AND humanCannotHandle===true, else 'report-and-hold', with an autonomyReason; humanCannotHandle defaults false (safe). STILL DEFERRED (gated act half): the RUNTIME determination of "human cannot handle" (no-response window, unreachable check, relentless-continuation detector) and the actual firing - built when that wiring is. VERIFIED: node --check clean; verifyDeception 52/0 (high+cannot-handle is the only path to auto; high-alone, medium, unknown, absent all hold; autonomyReason present). NEXT: build the gated act half (runtime cannot-handle detector + the mitigation actions) when master wants it live. |
@@ -25870,3 +25871,116 @@ candles to bars with the bad ones dropped, and the error classification; `verify
 `verifyCjsLoadable`, `verifyCommentCensus`, `verifyBrokerConnectors` green. NEXT: the Upstox session
 IPC + the broker picker, then wire the bars into the engine — once a live response has confirmed the
 candle shape.
+
+
+## SECTION 223 — StockMind's direction: more capable, self-propagating, and dharma-bound (PROPOSED, awaiting master)
+
+Master's directive: make StockMind more capable and evolving, able to "read market foul-play —
+utilise/avoid for betterment of master's wealth"; pass its evolution from version to version like a
+self-upgrade; and, against a market where "money is too much concentrated in the hands of
+multi-million-dollar companies fuelling anti-life-sustenance goals", build the highest-capable RĀMA
+on secure principles, inventing new ones in the direction Indian sages and saints pointed. He invited
+questions. This section RECORDS THE DIRECTION AND THE OPEN QUESTIONS; it does not yet implement — the
+ethical line and the priorities below are his to confirm first.
+
+### 223.1 What StockMind is today (measured, not assumed)
+
+A pure `(symbol, OHLCV, capital, risk%) → signals` engine (`ai_backend/`), no orders ever (I2/§95). An
+8-model ensemble with ONE genuinely self-learning part — the online `StackingMetaLearner` whose
+weights move by an EMA of resolved-outcome correctness (`registry.py`), fed by the exactly-once
+record→resolve→learn loop (`outcomes.py`). "Strategy evolution" is SELECTION-AND-JUDGING over a
+STATIC, hand-curated library of literature rules (`strategy_library.py`), behind unusually strong
+honesty gates: purged walk-forward, deflated Sharpe, a selection-noise ceiling, a profit gate, and a
+published-vs-measured separation (`strategy_factory.py`, `strategy_eval.py`, `strategy_rank.py`). Rich
+institutional-flow data (participant OI, FII/DII, PCR, max pain, rollover) is computed
+(`derivatives.py`) but used only as plain features. There is NO true generational evolution, NO
+manipulation detection, and — critically for propagation — the engine's learned state lives under
+`<userData>/stockmind/{history,models}`, OUTSIDE the `<userData>/data` that Matsya backs up, so TODAY
+StockMind's evolution does NOT ride Road 2 to a new machine.
+
+### 223.2 The honest positioning — what StockMind brings that institutions do not
+
+Said plainly, without puffery: StockMind cannot out-speed HFT, out-spend on data, or out-scale a
+desk. Chasing that is a loser's race. Its edge is the opposite of theirs and is real:
+
+- DISCIPLINE over speed — rule-bound entries/exits, measured not outcome-chased.
+- HONESTY over confidence theatre — the calibration and deflated-Sharpe gates already refuse to
+  claim an edge it cannot measure; institutions' retail-facing tools rarely do.
+- MANIPULATION-AWARENESS for the individual — detecting operator traps so master is never the exit
+  liquidity (223.4).
+- DHARMIC CONSTRAINT — optimising not for maximum extraction but for wealth earned rightly and held
+  without greed (223.3). This is the genuine differentiator and the answer to "what does StockMind
+  bring to the table."
+
+### 223.3 The dharma layer — proposed principles, each a CONCRETE constraint (for master's approval)
+
+The sages' teachings are not decoration here; each maps to a testable rule on what StockMind may
+recommend. PROPOSED (master confirms/edits):
+
+- SATYA (truth) — already the engine's spine: no fabricated confidence, published-vs-measured,
+  calibration. Formalised as a named invariant the suites already enforce.
+- APARIGRAHA (non-greed, non-hoarding; Yoga/Jain) — hard position-concentration caps, leverage
+  limits, take-profit discipline; never a bet that can ruin. The engine advises moderation even when
+  greed would be "optimal".
+- AHIMSA (non-harm) + ASTEYA (non-stealing) — the bright line of 223.4: Rāma DETECTS foul-play to
+  AVOID it, and NEVER participates in or exploits it (no front-running, no insider data, no riding a
+  pump that harms the next buyer).
+- NISHKAMA KARMA (Gita 2.47 — right action, unattached to the fruit) — process over outcome: follow
+  the plan, cut losses by rule not fear, do not chase. The engine already embodies this; named.
+- ĪŚĀVĀSYA ("tena tyaktena bhuñjīthā, mā gṛdhaḥ kasya svid dhanam" — enjoy through renunciation, covet
+  not others' wealth) — the deepest answer to the concentration concern: wealth as stewardship, a
+  bias toward real-value enterprise over pure extraction, and a refusal to become the hoarder the
+  directive names.
+- YUKTA (moderation; Gita 6.17) and VALLUVAR's aram (wealth earned without wrong; Thirukkural) —
+  risk moderation and a fair-means test on any edge.
+
+These become a `dharmaLayer` that annotates or constrains every recommendation, and — where master
+agrees — can veto a signal that is profitable but violates a principle, with the reason shown.
+
+### 223.4 THE ETHICAL LINE on "foul-play" — DETECT TO AVOID, NEVER TO EXPLOIT (needs master's confirm)
+
+"utilise/avoid" has two readings and one is a crime (SEBI PFUTP regulations; insider trading law).
+Rāma's reading, which it will not cross without master explicitly overruling and even then will not
+build the unlawful form: READ manipulation (pump-and-dump, spoofing/layering, wash/circular trades,
+operator-driven small-cap moves, abnormal volume/OI/price) to PROTECT master — stay out of the trap,
+avoid being exit liquidity, size down or refuse a tainted name. NEVER to join, front-run, or profit
+FROM the manipulation itself, because that harms the next person and breaks ahimsa/asteya and the law.
+This is a no-strike-class line, recorded like 216.2. Master confirms this reading.
+
+### 223.5 Propagation — making StockMind's evolution ride Road 2 (concrete, egress-scoped)
+
+The fix for "pass evolution from version to version": carry the engine's LEARNED/EVOLVED state — the
+strategy book (`_strategies/`), the outcomes + meta-learner state (`_outcomes/`), and the trained
+model artifacts — into Matsya's snapshot scope, so Road 2 already restores it onto a new machine. The
+raw OHLCV history is DELIBERATELY EXCLUDED: it is large and re-fetchable, so backing it up would bloat
+the snapshot for no gain — evolution is the learned weights and judged strategies, not the price CSVs.
+Either relocate that state under `<userData>/data` or add it to the backup walk as the vault files
+were added (221.9). This is egress-scope, so it waits on master's nod.
+
+### 223.6 Capability lifts, honestly ranked (for master to prioritise)
+
+1. The manipulation/foul-play detector (223.4) — greenfield, highest protective value, built on the
+   volume/OI/flow primitives that already exist.
+2. The propagation fix (223.5) — makes evolution actually persist across versions; small, concrete.
+3. The dharma layer (223.3) — the differentiator; a constraint/annotation layer over recommendations.
+4. Real candidate generation — let survivors seed new rules (mutate/recombine the library) under the
+   SAME honesty gates, so "evolve" stops meaning only "select from a static set". Larger, riskier.
+5. Better-than-heuristic online learning — the meta-learner's EMA-softmax is shallow; a principled
+   (Bayesian/gradient) update is a real lift but must not weaken the honesty gates.
+
+### 223.7 The open questions (master invited them)
+
+a. CONFIRM the 223.4 line: detect-to-avoid only, never exploit — yes?
+b. Which capability first (223.6 ranking), or a different order?
+c. The dharma layer: may it VETO a profitable-but-unprincipled signal, or only ANNOTATE and let
+   master decide each time?
+d. Aparigraha in numbers: what concentration cap (max % of capital in one name) and leverage ceiling
+   should Rāma hold master to?
+e. Propagation (223.5): may the learned state move into the backed-up data dir (more in each backup),
+   and is excluding raw OHLCV right?
+f. "Anti-life-sustenance": should the dharma layer carry a sector/alignment screen (e.g., bias away
+   from names master considers extractive/harmful), and if so, who defines that list — master, or a
+   principle Rāma proposes for his approval?
+
+NOTHING IS BUILT FROM THIS SECTION YET. It is the recorded direction and the questions; implementation
+waits on master's answers, each decision then written here before it is built.
