@@ -175,6 +175,23 @@ section('respondPlan — the ordered inward response');
   check('the plan explains why it may or may not act (autonomyReason)',
     /human/i.test(D.respondPlan({ recognised: 'x', confidence: 'high' }).autonomyReason));
 
+  // 216.11 — the "can a human handle this?" determination, the sole condition on autonomy. Pure.
+  const T0 = 1_000_000_000_000;
+  check('no active attack -> a human can handle it (false)',
+    D.humanCannotHandle({ attackActive: false }, T0).cannotHandle === false);
+  check('a single/sparse attempt is not relentless -> false, even with no human',
+    D.humanCannotHandle({ attackActive: true, attempts: 1, lastHumanActionAt: null }, T0).cannotHandle === false);
+  check('active + relentless + NO human present -> cannot handle (true)',
+    D.humanCannotHandle({ attackActive: true, attempts: 5, lastHumanActionAt: null }, T0).cannotHandle === true);
+  check('active + relentless + a human silent PAST the window -> cannot handle (true)',
+    D.humanCannotHandle({ attackActive: true, attempts: 5, lastHumanActionAt: T0 - 200000, reportedAt: T0 - 200000 }, T0).cannotHandle === true);
+  check('active + relentless + a human who responded WITHIN the window -> false (they can handle it)',
+    D.humanCannotHandle({ attackActive: true, attempts: 5, lastHumanActionAt: T0 - 5000, reportedAt: T0 - 5000 }, T0).cannotHandle === false);
+  check('the defaults err toward holding — a 120s window and 3-attempt relentlessness bar',
+    D.CANNOT_HANDLE_DEFAULTS.noResponseMs === 120000 && D.CANNOT_HANDLE_DEFAULTS.relentlessMinAttempts === 3);
+  check('the determination always carries a reason and its thresholds',
+    (() => { const r = D.humanCannotHandle({ attackActive: true, attempts: 5, lastHumanActionAt: null }, T0); return typeof r.reason === 'string' && r.thresholds.noResponseMs === 120000; })());
+
   // INTEROP, proven end to end: the assimilation handoff feeds astraDoctrine.assimilate.
   const lesson = A.assimilate(plan.assimilation);
   check('the assimilation handoff is accepted by astraDoctrine.assimilate', lesson && lesson.format === 1);

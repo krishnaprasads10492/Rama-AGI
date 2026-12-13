@@ -359,11 +359,64 @@ function respondPlan(incident = {}) {
   });
 }
 
+// ─── "Can a human handle this?" — the determination behind the autonomy gate (Section 216.11) ─────
+
+// Conservative DEFAULTS, and they are provisional until master tunes them (216.11). They decide when
+// Rāma may act on its own, so they err toward report-and-hold: a human gets this long to respond, and
+// an attack must be relentless (not a single blocked attempt) before "a human cannot handle it" can
+// even be considered.
+const CANNOT_HANDLE_DEFAULTS = Object.freeze({ noResponseMs: 120000, relentlessMinAttempts: 3 });
+
+/**
+ * Decide whether a human can handle the attack, which is the SOLE condition master attached to
+ * autonomous mitigation (216.10). PURE and report-only — it decides, it does not act, and nothing
+ * here fires a response. The runtime that feeds the live signals, and the firing, are the gated act
+ * half (still deferred).
+ *
+ * Returns cannotHandle = true ONLY when an attack is ACTIVE and relentless AND the human is not
+ * handling it — either no human is present at all, or a present human has stayed silent past the
+ * response window while the attack continues. Every other case is false (a human can handle it), so
+ * the default is to report and hold.
+ *
+ * @param {{attackActive?:boolean, attempts?:number, lastHumanActionAt?:number|null, reportedAt?:number|null}} signals
+ * @param {number} [now]  epoch ms
+ * @param {{noResponseMs?:number, relentlessMinAttempts?:number}} [opts]
+ * @returns {{cannotHandle:boolean, reason:string, thresholds:object}}
+ */
+function humanCannotHandle(signals = {}, now = Date.now(), opts = {}) {
+  const noResponseMs = Number.isFinite(opts.noResponseMs) && opts.noResponseMs > 0 ? opts.noResponseMs : CANNOT_HANDLE_DEFAULTS.noResponseMs;
+  const relentlessMinAttempts = Number.isInteger(opts.relentlessMinAttempts) && opts.relentlessMinAttempts > 0
+    ? opts.relentlessMinAttempts : CANNOT_HANDLE_DEFAULTS.relentlessMinAttempts;
+  const thresholds = Object.freeze({ noResponseMs, relentlessMinAttempts });
+  const out = (cannotHandle, reason) => Object.freeze({ cannotHandle, reason, thresholds });
+
+  if (signals.attackActive !== true) {
+    return out(false, 'no active attack — nothing to mitigate, so nothing to take over from a human');
+  }
+  const attempts = Number.isFinite(signals.attempts) ? signals.attempts : 0;
+  if (attempts < relentlessMinAttempts) {
+    return out(false, `a single or sparse attempt (${attempts}) is not relentless — a human can handle it`);
+  }
+  // Relentless and active. Now: is a human handling it?
+  const present = Number.isFinite(signals.lastHumanActionAt);
+  if (!present) {
+    return out(true, 'the attack is active and relentless and NO human is present to handle it');
+  }
+  const reportedAt = Number.isFinite(signals.reportedAt) ? signals.reportedAt : signals.lastHumanActionAt;
+  const silentFor = now - Math.max(reportedAt, signals.lastHumanActionAt);
+  if (silentFor > noResponseMs) {
+    return out(true, `a human is present but silent for ${Math.round(silentFor / 1000)}s while the attack continues — overwhelmed`);
+  }
+  return out(false, 'a human is present and within the response window — they can handle it');
+}
+
 module.exports = {
   CONFIDENCE,
   RESPONSE_STEPS,
+  CANNOT_HANDLE_DEFAULTS,
   classifyEntry,
   decoyView,
   fakeAck,
   respondPlan,
+  humanCannotHandle,
 };
