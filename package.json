@@ -92,6 +92,7 @@
     "verify:datasets-py": "cd ai_backend && python -m tests.test_datasets && python -m tests.test_store_persist && python -m tests.test_ohlc_integrity && python -m tests.test_store_import",
     "verify:foulplay": "cd ai_backend && python -m tests.test_foulplay",
     "verify:dharma": "cd ai_backend && python -m tests.test_dharma",
+    "verify:candidates": "cd ai_backend && python -m tests.test_strategy_candidates",
     "verify:broker-accounts": "node scripts/verifyBrokerAccounts.cjs",
     "verify:broker-accounts-ui": "node scripts/verifyBrokerAccountsUi.mjs",
     "verify:engine-setup": "node scripts/verifyEngineSetup.cjs",
