@@ -488,6 +488,9 @@ def stats(symbol: Optional[str] = None) -> dict:
     }
 
     df = resolved_frame(symbol)
+    # How many claims every score below rests on. `resolved` also counts mock and pre-edge-rule
+    # claims, so dharma's satya reads this one (Section 232.1).
+    out["scored"] = int(len(df))
     if len(df) == 0:
         out["note"] = ("No resolved outcomes yet. Record predictions, then POST "
                        "/outcomes/resolve once later bars exist.")

@@ -73,7 +73,10 @@ check("there is NO veto field anywhere in the block", "veto" not in block and "s
 check("the stance says in words that it does not veto", "does not veto" in block["stance"].lower())
 check("it carries exactly the four principles", len(block["principles"]) == 4
       and {p["id"] for p in block["principles"]} == {"satya", "aparigraha", "ahimsa-asteya", "nishkama-karma"})
-check("a healthy signal within bounds reads as 'ok'", block["concern"] == "ok", block["concern"])
+# This context supplies no foul-play reading and no outcome evidence. Before Section 232 it read
+# 'ok' ("Within dharmic bounds"), which is D-7: unread passed for clean.
+check("a signal read without foul-play or evidence is 'unread', not 'ok'", block["concern"] == "unread",
+      block["concern"])
 check("and the counsel still hands the decision to master", "master" in block["counsel"].lower())
 
 # ─── ahimsa + asteya: a manipulated name is counselled for avoidance (the bright line) ───────────
@@ -122,9 +125,75 @@ slim = D.annotate({**base_signal(), "probability": 41}, {})
 check("a below-even-chance probability makes satya a caution", prin(slim["dharma"], "satya")["concern"] == "caution")
 check("and it quotes the number", "41%" in prin(slim["dharma"], "satya")["reason"])
 
+# ─── v1.1: unread is never clean (Section 232.1, D-7, N4) ─────────────────────────────────────────
+print("--- unread ranks above ok and below caution, and is never reported as within bounds ---")
+check("the ladder is ok < unread < caution < high, exactly",
+      D.CONCERN == ("ok", "unread", "caution", "high"), str(D.CONCERN))
+check("unread outranks ok when the two are rolled up", D._worst(["ok", "unread", "ok"]) == "unread")
+check("caution outranks unread", D._worst(["unread", "caution"]) == "caution")
+check("a concern outside the ladder is treated as unread, never as ok",
+      D._principle("x", "x", "fine", "r")["concern"] == "unread")
+
+GOOD_EVIDENCE = {"scored": 64, "brierScore": 0.198, "winRatePct": 57.8, "key": "NSE:TEST@1d"}
+CLEAN_FP = {"level": "clean", "intel": {"scheme": None}, "unknowns": []}
+FULL = {"capital": 100_000, "positionValue": 10_000, "foulplay": CLEAN_FP,
+        "evidence": GOOD_EVIDENCE, "key": "NSE:TEST@1d"}
+
+full = D.annotate(base_signal(), FULL)
+check("a signal with every input read and nothing wrong reads 'ok'", full["dharma"]["concern"] == "ok",
+      str([(p["id"], p["concern"]) for p in full["dharma"]["principles"]]))
+check("and only then does the counsel say 'Within dharmic bounds'",
+      full["dharma"]["counsel"].startswith("Within dharmic bounds."), full["dharma"]["counsel"])
+
+no_fp = D.annotate(base_signal(), {**FULL, "foulplay": None})
+check("no foul-play reading makes ahimsa-asteya unread, not ok",
+      prin(no_fp["dharma"], "ahimsa-asteya")["concern"] == "unread", str(prin(no_fp["dharma"], "ahimsa-asteya")))
+check("the counsel names what was not read and does not claim bounds",
+      "Not read: non-harm, non-stealing." in no_fp["dharma"]["counsel"]
+      and "Within dharmic bounds" not in no_fp["dharma"]["counsel"], no_fp["dharma"]["counsel"])
+unk = D.annotate(base_signal(), {**FULL, "foulplay": {"level": "unknown",
+                                                       "unknowns": ["volume-spike: no volume in the feed"]}})
+ua = prin(unk["dharma"], "ahimsa-asteya")
+check("an unknown foul-play reading is unread, and carries what was not read",
+      ua["concern"] == "unread" and "volume-spike: no volume in the feed" in ua["reason"], str(ua))
+check("a 'manipulated' reading uses the display label, not the accusation",
+      "trap pattern, consistent with manipulation" in aa["reason"], aa["reason"])
+no_size = D.annotate(base_signal(), {**FULL, "positionValue": None})
+check("no position size makes aparigraha unread", prin(no_size["dharma"], "aparigraha")["concern"] == "unread")
+no_rr = D.annotate({**base_signal(), "riskRewardRatio": None}, FULL)
+check("no risk-reward makes nishkama unread", prin(no_rr["dharma"], "nishkama-karma")["concern"] == "unread")
+
+# ─── v1.1: satya cites the evidence that exists (Section 232.1, D-8) ──────────────────────────────
+print("--- satya: measured, unmeasured, or no better than a coin ---")
+st = prin(full["dharma"], "satya")
+check("with 64 scored outcomes satya is ok and cites n, Brier and hit rate",
+      st["concern"] == "ok" and "64 scored outcomes" in st["reason"] and "Brier 0.198" in st["reason"]
+      and "58%" in st["reason"], str(st))
+check("satya no longer claims the signal passed the strategy honesty gates",
+      all("honesty gates" not in prin(x["dharma"], "satya")["reason"] for x in (full, supp, slim, out)))
+no_ev = prin(D.annotate(base_signal(), {**FULL, "evidence": None})["dharma"], "satya")
+check("no evidence makes satya unread: the number is the model's claim",
+      no_ev["concern"] == "unread" and "the model's claim" in no_ev["reason"], str(no_ev))
+small = prin(D.annotate(base_signal(), {**FULL, "evidence": {**GOOD_EVIDENCE, "scored": 19}})["dharma"], "satya")
+check("19 scored outcomes is unmeasured; 20 is the floor",
+      small["concern"] == "unread" and "unmeasured" in small["reason"], str(small))
+at_floor = prin(D.annotate(base_signal(), {**FULL, "evidence": {**GOOD_EVIDENCE, "scored": 20}})["dharma"], "satya")
+check("exactly 20 scored outcomes is measured", at_floor["concern"] == "ok", str(at_floor))
+coin = prin(D.annotate(base_signal(), {**FULL, "evidence": {**GOOD_EVIDENCE, "brierScore": 0.25}})["dharma"], "satya")
+check("a Brier score of 0.25 is a caution: no better than always saying 50%",
+      coin["concern"] == "caution" and "50%" in coin["reason"], str(coin))
+other = prin(D.annotate(base_signal(), {**FULL, "evidence": {**GOOD_EVIDENCE, "key": "NSE:OTHER@1d"}})["dharma"], "satya")
+check("evidence for another measurement key is not read as this one's",
+      other["concern"] == "unread" and "NSE:OTHER@1d" in other["reason"], str(other))
+_out_src = (_HERE.parent / "engine" / "outcomes.py").read_text(encoding="utf-8")
+check("dharma's floor equals outcomes.MIN_SAMPLES_FOR_CALIBRATION",
+      f"MIN_SAMPLES_FOR_CALIBRATION = {D.MIN_SCORED}\n" in _out_src.replace("\r\n", "\n"))
+check("outcomes.stats reports the count dharma reads", 'out["scored"] = int(len(df))' in _out_src)
+
 # ─── shape: every principle is well formed ────────────────────────────────────────────────────────
 print("--- every principle is well formed ---")
 allp = (manip["dharma"]["principles"] + heavy["dharma"]["principles"]
+        + full["dharma"]["principles"] + no_fp["dharma"]["principles"] + unk["dharma"]["principles"]
         + thin_rr["dharma"]["principles"] + supp["dharma"]["principles"])
 check("every principle has an id, a name, a concern in the ladder, and a reason",
       all(p.get("id") and p.get("name") and p.get("concern") in D.CONCERN and p.get("reason") for p in allp))

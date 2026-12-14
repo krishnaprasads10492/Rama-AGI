@@ -9,25 +9,30 @@ away, size down, or recognise that he would be the exit liquidity. It never tell
 front-run, or profit FROM the manipulation, because that harms the next person. Every assessment
 carries that stance in words.
 
-DETECTION ONLY. This produces flags and a level; it recommends nothing to buy or sell (Section 95 /
-I2), and it is not yet wired into the recommendation path - that wiring, and whether a flag may VETO
-a signal or only annotate it, waits on master's answers to Section 223.7.
+DETECTION ONLY. This produces flags and a level; it recommends nothing to buy or sell (Section 95).
+It is not yet wired into the recommendation path. Master decided that a reading annotates and never
+vetoes (Section 223.9); dharma.py carries it.
 
 STDLIB ONLY, like strategy_factory: bars are a list of dicts with float-ish open/high/low/close/
 volume (and a date), so this runs on any interpreter and is testable where numpy/pandas are not
-installed. A signal it cannot compute is reported as UNKNOWN, never silently as CLEAN - the same
-honesty rule threatPosture follows, because "we did not look" and "we looked and it is clean" must
-never read the same.
+installed.
+
+UNREAD IS NEVER CLEAN (Section 232.1, N4). Every pattern answers one of three things: flagged,
+clear, or unread with a reason. A level of `clean` needs every applicable pattern read; "we did not
+look" and "we looked and it is clean" must never read the same. A pattern that does not apply to
+the bar interval (a daily price-band ladder on 5-minute bars) says so, and that is not missing data.
 
 The patterns are the well-documented footprints of operator-driven manipulation, especially in
 illiquid names: a volume spike with no matching move, a sharp engineered run-up, distribution by
-absorption, wash/round-trip churn, a ladder of one-directional near-limit closes, and the
-thin-float illiquidity that makes a stock manipulable in the first place. They are FOOTPRINTS, not
-proof; the level is a caution, not an accusation.
+absorption, wash/round-trip churn, a ladder of closes at the price-band limit or locked circuits,
+the collapse after a pump, and the thin-float illiquidity that makes a stock manipulable in the
+first place. They are FOOTPRINTS, not proof; the level is a caution, not an accusation, and the
+display label says so.
 """
 
 from __future__ import annotations
 
+import re
 from typing import Optional
 
 LEVELS = ("clean", "watch", "suspect", "manipulated", "unknown")
@@ -36,12 +41,35 @@ SEVERITY = ("low", "medium", "high")
 # to be confident about (clean) or nothing to read (unknown), which is different from low confidence.
 CONFIDENCE = ("none", "low", "medium", "high")
 
+# `level` keeps its strings for compatibility; every rendered or exported text uses the label,
+# because the module reads footprints and does not accuse (Section 232.1, D-14).
+LABELS = {
+    "clean": "no footprints found on the data read",
+    "watch": "watch",
+    "suspect": "suspect",
+    "manipulated": "trap pattern, consistent with manipulation",
+    "unknown": "not read",
+}
+
 # The stance is part of the data, so a caller cannot read a detection as a trading opportunity.
 STANCE = ("Detection is for AVOIDANCE only: stay out, size down, or treat this as exit-liquidity "
           "risk. Rama never trades to exploit manipulation - that harms the next person and breaks "
           "the law and ahimsa/asteya.")
 
 MIN_BARS = 30
+
+# NSE price bands, and the tick a close may sit within of the band limit.
+STANDARD_BANDS_PCT = (2.0, 5.0, 10.0, 20.0)
+DEFAULT_TICK = 0.05
+
+# Intraday baselines: the same time of day on earlier sessions.
+BUCKET_SESSIONS = 20
+MIN_BUCKET_SESSIONS = 5
+
+_TIME_RE = re.compile(r"(\d{4}-\d{2}-\d{2})[T ](\d{2}:\d{2})")
+_DATE_RE = re.compile(r"(\d{4}-\d{2}-\d{2})")
+_INTRADAY_RE = re.compile(r"\d+\s*(m|min|mins|minute|minutes|h|hr|hrs|hour|hours)")
+_DAILY = ("1d", "d", "day", "1day", "daily")
 
 
 def _f(x) -> Optional[float]:
@@ -69,119 +97,308 @@ def _flag(fid: str, severity: str, what: str, why: str) -> dict:
     return {"id": fid, "severity": severity, "what": what, "why": why}
 
 
-# ─── The patterns. Each returns a flag dict or None. Pure. ──────────────────────────────────────
+def _unread(reason: str) -> dict:
+    return {"unread": reason}
 
-def volume_spike(bars: list, window: int = 20, mult: float = 4.0) -> Optional[dict]:
-    """Latest volume far above the recent median, the footprint of sudden operator interest."""
-    vols = _series(bars, "volume")
-    if len(vols) < window + 1 or vols[-1] is None:
+
+def _na(reason: str) -> dict:
+    return {"na": reason}
+
+
+def _has_volume(vols: list) -> bool:
+    return any(v is not None and v > 0 for v in vols)
+
+
+def _no_volume_reason(n: int) -> str:
+    return (f"the last {n} bars carry no volume (absent or zero throughout): either the feed "
+            "carries none or the name did not trade")
+
+
+def measurement_key(symbol, exchange="NSE", interval="1d") -> Optional[str]:
+    """The same key indicatorSignals.measurementKey builds: EXCHANGE:SYMBOL@interval."""
+    sym = str(symbol or "").strip().upper()
+    exc = str(exchange or "NSE").strip().upper()
+    itv = str(interval or "").strip()
+    if not sym or not itv:
         return None
+    return f"{exc}:{sym}@{itv}"
+
+
+def _context(opts: dict) -> dict:
+    interval = str(opts.get("interval") or "1d").strip()
+    low = interval.lower()
+    band = _f(opts.get("priceBandPct"))
+    tick = _f(opts.get("tickSize"))
+    return {
+        "interval": interval,
+        "daily": low in _DAILY,
+        "intraday": bool(_INTRADAY_RE.fullmatch(low)),
+        "band": band if band and band > 0 else None,
+        "tick": tick if tick and tick > 0 else DEFAULT_TICK,
+    }
+
+
+def _stamp(bar: dict) -> tuple:
+    """(session date, time of day) from a bar's date, either part None when absent."""
+    raw = str(bar.get("date") or bar.get("datetime") or bar.get("time") or "")
+    m = _TIME_RE.search(raw)
+    if m:
+        return m.group(1), m.group(2)
+    d = _DATE_RE.search(raw)
+    return (d.group(1) if d else None), None
+
+
+def _bucket_median(bars: list, vols: list, idx: int) -> tuple:
+    """
+    Median volume at bar `idx`'s time of day over up to BUCKET_SESSIONS earlier sessions.
+    @returns (median or None, sessions used, reason when None)
+    """
+    day, tod = _stamp(bars[idx])
+    if day is None or tod is None:
+        return None, 0, "intraday bars carry no time of day, so the same-time baseline cannot be built"
+    seen = {}
+    for i in range(idx - 1, -1, -1):
+        d, t = _stamp(bars[i])
+        if t == tod and d is not None and d < day and d not in seen and vols[i] is not None:
+            seen[d] = vols[i]
+            if len(seen) >= BUCKET_SESSIONS:
+                break
+    if len(seen) < MIN_BUCKET_SESSIONS:
+        return None, len(seen), (f"only {len(seen)} earlier sessions have a {tod} bar; the same-time "
+                                 f"baseline needs {MIN_BUCKET_SESSIONS}")
+    return _median(list(seen.values())), len(seen), ""
+
+
+def _volume_baseline(bars: list, vols: list, ctx: dict, window: int) -> tuple:
+    """(baseline, description, unread reason). Intraday compares with the same time of day."""
+    if not _has_volume(vols[-window - 1:]):
+        return None, "", _no_volume_reason(window + 1)
+    if vols[-1] is None:
+        return None, "", "the latest bar has no volume"
+    if ctx["intraday"]:
+        base, n, why = _bucket_median(bars, vols, len(bars) - 1)
+        if base is None:
+            return None, "", why
+        if base <= 0:
+            return None, "", "earlier sessions carry no volume at this time of day"
+        return base, f"the median at this time of day over {n} earlier sessions", ""
     base = _median(vols[-window - 1:-1])
     if not base or base <= 0:
-        return None
+        return None, "", f"the {window} bars before the latest carry no volume"
+    return base, f"the {window}-bar median", ""
+
+
+# ─── The patterns. Each returns a flag dict, None (clear), _unread(reason) or _na(reason). ───────
+
+def volume_spike(bars: list, ctx: dict, window: int = 20, mult: float = 4.0):
+    """Latest volume far above its baseline, the footprint of sudden operator interest."""
+    vols = _series(bars, "volume")
+    if len(vols) < window + 1:
+        return _unread(f"needs {window + 1} bars")
+    base, what, why = _volume_baseline(bars, vols, ctx, window)
+    if base is None:
+        return _unread(why)
     ratio = vols[-1] / base
     if ratio < mult:
         return None
     sev = "high" if ratio >= mult * 2 else ("medium" if ratio >= mult * 1.3 else "low")
-    return _flag("volume-spike", sev, f"latest volume is {ratio:.1f}x the {window}-bar median",
+    return _flag("volume-spike", sev, f"latest volume is {ratio:.1f}x {what}",
                  "a sudden volume surge with no ordinary cause is how operator activity first shows")
 
 
-def pump_runup(bars: list, window: int = 10, gain: float = 0.30) -> Optional[dict]:
-    """A sharp engineered run-up: a large gain over a short window on expanding volume."""
+def pump_runup(bars: list, ctx: dict, window: int = 10, gain: float = 0.30):
+    """A sharp engineered run-up: a large gain over a short window, worse on expanding volume."""
     closes = _series(bars, "close")
     vols = _series(bars, "volume")
-    if len(closes) < window + window or closes[-1] is None or closes[-window] is None or closes[-window] <= 0:
-        return None
+    if len(closes) < window + window:
+        return _unread(f"needs {window + window} bars")
+    if closes[-1] is None or closes[-window] is None or closes[-window] <= 0:
+        return _unread("the closes that bound the run-up window are missing")
     run = (closes[-1] - closes[-window]) / closes[-window]
     if run < gain:
         return None
+    volume_read = _has_volume(vols[-window - window:])
     recent_v = _median(vols[-window:])
     prior_v = _median(vols[-window - window:-window])
     vol_rising = bool(recent_v and prior_v and recent_v >= prior_v * 1.5)
     sev = "high" if (run >= gain * 2 and vol_rising) else ("medium" if vol_rising else "low")
-    return _flag("pump-runup", sev, f"+{run * 100:.0f}% over {window} bars" + (" on rising volume" if vol_rising else ""),
+    note = " on rising volume" if vol_rising else ("" if volume_read else " (volume not read)")
+    return _flag("pump-runup", sev, f"+{run * 100:.0f}% over {window} bars{note}",
                  "a steep short-window run-up, especially on swelling volume, is the pump half of a pump-and-dump")
 
 
-def distribution_absorption(bars: list, window: int = 20, vol_mult: float = 3.0, range_frac: float = 0.3) -> Optional[dict]:
+def distribution_absorption(bars: list, ctx: dict, window: int = 20, vol_mult: float = 3.0,
+                            range_frac: float = 0.3):
     """A high-volume bar that barely moves: supply being absorbed/distributed under cover of turnover."""
     highs, lows, closes, opens, vols = (_series(bars, k) for k in ("high", "low", "close", "open", "volume"))
     if len(vols) < window + 1:
-        return None
-    base = _median(vols[-window - 1:-1])
-    if not base or base <= 0:
-        return None
+        return _unread(f"needs {window + 1} bars")
+    base, _what, why = _volume_baseline(bars, vols, ctx, window)
+    if base is None:
+        return _unread(why)
     h, low, c, o, v = highs[-1], lows[-1], closes[-1], opens[-1], vols[-1]
-    if None in (h, low, c, o, v) or h <= low or c <= 0:
-        return None
+    if None in (h, low, c, o) or c <= 0:
+        return _unread("the latest bar has no complete open/high/low/close")
+    if h <= low:
+        return _unread("the latest bar trades at one price (a circuit lock?), so absorption cannot be told apart")
     rng = (h - low) / c
     typical_rng = _median([(highs[i] - lows[i]) / closes[i]
                            for i in range(len(bars) - window - 1, len(bars) - 1)
                            if highs[i] and lows[i] and closes[i] and closes[i] > 0 and highs[i] >= lows[i]])
     if not typical_rng:
-        return None
+        return _unread(f"the {window} bars before the latest have no usable range")
     if v >= base * vol_mult and rng <= typical_rng * range_frac:
         return _flag("absorption", "medium", f"{v / base:.1f}x volume but only {rng * 100:.1f}% range",
                      "heavy turnover that goes nowhere is distribution/accumulation hidden inside volume")
     return None
 
 
-def wash_churn(bars: list, window: int = 10, vol_mult: float = 3.0, net_frac: float = 0.03) -> Optional[dict]:
+def wash_churn(bars: list, ctx: dict, window: int = 10, vol_mult: float = 3.0, net_frac: float = 0.03):
     """High cumulative volume over a window with the price round-tripping to where it started."""
+    if ctx["intraday"]:
+        return _na("calibrated on daily bars; read it on the daily series")
     closes, vols = _series(bars, "close"), _series(bars, "volume")
-    if len(closes) < window + window or closes[-window] is None or closes[-window] <= 0:
-        return None
+    if len(closes) < window + window:
+        return _unread(f"needs {window + window} bars")
+    if closes[-1] is None or closes[-window] is None or closes[-window] <= 0:
+        return _unread("the closes that bound the churn window are missing")
+    if not _has_volume(vols[-window - window:]):
+        return _unread(_no_volume_reason(window + window))
     net = abs(closes[-1] - closes[-window]) / closes[-window]
     recent_v = sum(v for v in vols[-window:] if v) or 0.0
     prior_v = sum(v for v in vols[-window - window:-window] if v) or 0.0
     if prior_v <= 0:
-        return None
+        return _unread(f"the earlier {window} bars carry no volume to compare against")
     if recent_v >= prior_v * vol_mult and net <= net_frac:
         return _flag("wash-churn", "high", f"{recent_v / prior_v:.1f}x turnover, net move {net * 100:.1f}%",
                      "huge volume that leaves the price where it began is the shape of wash / round-trip trading")
     return None
 
 
-def circuit_ladder(bars: list, window: int = 10, move: float = 0.08, min_days: int = 3) -> Optional[dict]:
-    """A run of large, one-directional, near-closed-at-extreme days: the small-cap operator ladder."""
+def circuit_ladder(bars: list, ctx: dict, window: int = 10, move: float = 0.08, min_days: int = 3):
+    """
+    A run of one-directional days closing at the price-band limit, or locked there: the small-cap
+    operator ladder. NSE bands are 2/5/10/20%, so the old 8%-day rule alone never saw the 2% and 5%
+    names that get walked up (Section 232.1, D-4); it stays for everything else.
+    """
+    if not ctx["daily"]:
+        return _na("price bands are daily limits; a ladder is read on daily bars")
     closes, opens, highs, lows = (_series(bars, k) for k in ("close", "open", "high", "low"))
     if len(closes) < window + 1:
-        return None
-    up = 0
+        return _unread(f"needs {window + 1} bars")
+    tick, band = ctx["tick"], ctx["band"]
+    days = locked = read = 0
+    inferred = False
     for i in range(len(bars) - window, len(bars)):
         c, p, o, h, low = closes[i], closes[i - 1], opens[i], highs[i], lows[i]
-        if None in (c, p, o, h, low) or p <= 0 or h <= low:
+        if None in (c, p, h, low) or p <= 0:
             continue
-        chg = (c - p) / p
-        closed_near_top = (h - c) / (h - low) <= 0.15      # closed in the top 15% of the bar's range
-        if chg >= move and closed_near_top:
-            up += 1
-    if up >= min_days:
-        sev = "high" if up >= min_days + 2 else "medium"
-        return _flag("circuit-ladder", sev, f"{up} large up-days closing at their highs in {window} bars",
-                     "a ladder of near-limit closes is how a thin stock is walked up before the dump")
+        read += 1
+        if c <= p:
+            continue
+        at_high = (h - c) <= tick
+        if (h - low) <= tick / 2:
+            locked += 1
+            days += 1
+            continue
+        if band is not None:
+            if c >= p * (1 + band / 100.0) - tick and at_high:
+                days += 1
+                continue
+        elif at_high and any(abs(c - p * (1 + b / 100.0)) <= tick for b in STANDARD_BANDS_PCT):
+            days += 1
+            inferred = True
+            continue
+        if h > low and (c - p) / p >= move and (h - c) / (h - low) <= 0.15:
+            days += 1
+    if read == 0:
+        return _unread(f"none of the last {window} bars has a close and a previous close")
+    if days >= min_days:
+        sev = "high" if (locked >= min_days or days >= min_days + 2) else "medium"
+        basis = f"band {band:g}%" if band is not None else ("band inferred" if inferred else "band not given")
+        return _flag("circuit-ladder", sev,
+                     f"{days} up-days at a band limit or locked ({locked} locked) in {window} bars, {basis}",
+                     "a ladder of limit closes is how a thin stock is walked up before the dump; a locked "
+                     "circuit is the strongest form of it")
     return None
 
 
-def illiquidity(bars: list, window: int = 20, min_turnover: float = 2_000_000.0) -> Optional[dict]:
-    """A thin float: low median daily turnover (close x volume) makes a stock easy to manipulate."""
+def post_pump_collapse(bars: list, ctx: dict, lookback: int = 20, window: int = 10, gain: float = 0.30,
+                       drop: float = 0.20, min_bars_down: int = 2):
+    """
+    The dump after the pump: a peak reached by a steep run-up, then a fall from it. This is exactly
+    where an 'oversold' or mean-reversion read invites master to catch the fall (Section 232.1, D-6).
+    """
+    closes, vols = _series(bars, "close"), _series(bars, "volume")
+    n = len(closes)
+    if n < lookback + window:
+        return _unread(f"needs {lookback + window} bars")
+    if closes[-1] is None:
+        return _unread("the latest close is missing")
+    cands = [i for i in range(max(window, n - lookback), n - min_bars_down) if closes[i] is not None]
+    if not cands:
+        return _unread(f"no close in the last {lookback} bars to measure a peak from")
+    peak = max(cands, key=lambda i: closes[i])
+    base = closes[peak - window]
+    if base is None or base <= 0:
+        return _unread("the close before the run-up is missing")
+    run = closes[peak] / base - 1.0
+    fall = 1.0 - closes[-1] / closes[peak]
+    if run < gain or fall < drop:
+        return None
+    since = _median(vols[peak + 1:])
+    before = _median(vols[max(0, peak - window - window):peak - window])
+    volume_read = since is not None and before is not None and before > 0
+    heavy = volume_read and since >= before * 1.5
+    sev = "high" if heavy else "medium"
+    note = " on heavy volume" if heavy else ("" if volume_read else " (volume not read)")
+    return _flag("post-pump-collapse", sev,
+                 f"+{run * 100:.0f}% into a peak {n - 1 - peak} bars ago, then -{fall * 100:.0f}%{note}",
+                 "a fall from an engineered peak is the dump half: the late buyers carry it, and an "
+                 "'oversold' reading here is the trap's last stage")
+
+
+def illiquidity(bars: list, ctx: dict, window: int = 20, min_turnover: float = 2_000_000.0):
+    """A thin float: low median turnover per session (close x volume) makes a stock easy to manipulate."""
     closes, vols = _series(bars, "close"), _series(bars, "volume")
     if len(closes) < window:
-        return None
-    turns = [closes[i] * vols[i] for i in range(len(bars) - window, len(bars))
-             if closes[i] and vols[i] and closes[i] > 0 and vols[i] >= 0]
-    med = _median(turns)
-    if med is None:
-        return None
+        return _unread(f"needs {window} bars")
+    if ctx["intraday"]:
+        sessions = {}
+        for b, c, v in zip(bars, closes, vols):
+            day, _tod = _stamp(b)
+            if day is None:
+                return _unread("intraday bars carry no session date, so turnover cannot be summed per session")
+            if c and v and c > 0 and v > 0:
+                sessions[day] = sessions.get(day, 0.0) + c * v
+        days = sorted(sessions)[-window:]
+        if len(days) < MIN_BUCKET_SESSIONS:
+            return _unread(f"only {len(days)} sessions with turnover; illiquidity needs {MIN_BUCKET_SESSIONS}")
+        med, span = _median([sessions[d] for d in days]), f"{len(days)} sessions"
+    else:
+        if not _has_volume(vols[-window:]):
+            return _unread(_no_volume_reason(window))
+        turns = [closes[i] * vols[i] for i in range(len(bars) - window, len(bars))
+                 if closes[i] and vols[i] and closes[i] > 0 and vols[i] > 0]
+        med, span = _median(turns), f"{window} bars"
+        if med is None:
+            return _unread(f"no bar in the last {window} has both a close and a volume")
     if med < min_turnover:
         sev = "high" if med < min_turnover * 0.25 else "medium"
-        return _flag("illiquid", sev, f"median daily turnover ~{med:,.0f} over {window} bars",
+        return _flag("illiquid", sev, f"median daily turnover ~{med:,.0f} over {span}",
                      "a thin float is cheaply moved by an operator, and a buyer there is easily the exit liquidity")
     return None
 
 
-_PATTERNS = (volume_spike, pump_runup, distribution_absorption, wash_churn, circuit_ladder, illiquidity)
+_PATTERNS = (
+    ("volume-spike", volume_spike),
+    ("pump-runup", pump_runup),
+    ("absorption", distribution_absorption),
+    ("wash-churn", wash_churn),
+    ("circuit-ladder", circuit_ladder),
+    ("post-pump-collapse", post_pump_collapse),
+    ("illiquid", illiquidity),
+)
 
 
 def assess(bars: list, opts: Optional[dict] = None) -> dict:
@@ -189,41 +406,47 @@ def assess(bars: list, opts: Optional[dict] = None) -> dict:
     Read a price/volume series for manipulation footprints. DETECTION ONLY, FOR AVOIDANCE.
 
     @param bars  list of dicts with open/high/low/close/volume (and ideally date), oldest-first.
-    @returns {ok, level, flags, stance, checked, unknowns}
+    @param opts  optional {symbol, exchange, interval ('1d' default), priceBandPct, tickSize}.
+    @returns {ok, level, label, flags, stance, confidence, intel, checked, unknowns,
+              notApplicable, complete, key, interval}
     """
     opts = opts or {}
-    out = {"ok": False, "level": "unknown", "flags": [], "stance": STANCE,
+    ctx = _context(opts)
+    out = {"ok": False, "level": "unknown", "label": LABELS["unknown"], "flags": [], "stance": STANCE,
            "confidence": "none", "intel": None,
-           "checked": len(bars) if isinstance(bars, list) else 0, "unknowns": []}
+           "checked": len(bars) if isinstance(bars, list) else 0, "unknowns": [],
+           "notApplicable": [], "complete": False,
+           "key": measurement_key(opts.get("symbol"), opts.get("exchange") or "NSE", ctx["interval"]),
+           "interval": ctx["interval"]}
     if not isinstance(bars, list) or len(bars) < MIN_BARS:
         out["unknowns"].append(f"need at least {MIN_BARS} bars to judge; had {out['checked']}")
-        out["intel"] = _intel([], "unknown")
+        out["intel"] = _intel([], "unknown", out["unknowns"])
         return out
 
     flags = []
-    for fn in _PATTERNS:
+    for pid, fn in _PATTERNS:
         try:
-            f = fn(bars)
-            if f:
-                flags.append(f)
-            elif f is None and _was_uncomputable(fn, bars):
-                out["unknowns"].append(fn.__name__)
-        except Exception as e:                      # a broken pattern is UNKNOWN, never a silent clean
-            out["unknowns"].append(f"{fn.__name__}: {e}")
+            r = fn(bars, ctx)
+        except Exception as e:                      # a broken pattern is UNREAD, never a silent clean
+            out["unknowns"].append(f"{pid}: {type(e).__name__}: {e}")
+            continue
+        if r is None:
+            continue
+        if "unread" in r:
+            out["unknowns"].append(f"{pid}: {r['unread']}")
+        elif "na" in r:
+            out["notApplicable"].append(f"{pid}: {r['na']}")
+        else:
+            flags.append(r)
 
     out["ok"] = True
     out["flags"] = flags
-    out["level"] = _level(flags)
+    out["complete"] = not out["unknowns"]
+    out["level"] = _level(flags) if flags else ("clean" if out["complete"] else "unknown")
+    out["label"] = LABELS[out["level"]]
     out["confidence"] = _confidence(flags, out["level"])
-    out["intel"] = _intel(flags, out["level"])
+    out["intel"] = _intel(flags, out["level"], out["unknowns"])
     return out
-
-
-def _was_uncomputable(fn, bars: list) -> bool:
-    """A pattern returned None: distinguish "clean" from "could not compute" where it is cheap to know."""
-    # Only volume_spike/illiquidity have a hard data requirement worth reporting as unknown; the
-    # others legitimately return None when the pattern is simply absent on sufficient data.
-    return False
 
 
 def _has(flags: list, fid: str) -> Optional[dict]:
@@ -242,8 +465,11 @@ def _level(flags: list) -> str:
     thin = _has(flags, "illiquid")
     ladder = _has(flags, "circuit-ladder")
     wash = _has(flags, "wash-churn")
-    # The classic engineered pump-and-dump in a thin name.
+    collapse = _has(flags, "post-pump-collapse")
+    # The classic engineered pump-and-dump in a thin name, in its markup or its collapse.
     if pump and spike and (thin or ladder):
+        return "manipulated"
+    if collapse and (thin or spike or ladder):
         return "manipulated"
     if wash and wash["severity"] == "high":
         return "manipulated"
@@ -265,7 +491,7 @@ def _confidence(flags: list, level: str) -> str:
     return "none"                                   # clean or unknown: no manipulation reading to rate
 
 
-def _intel(flags: list, level: str) -> dict:
+def _intel(flags: list, level: str, unknowns: Optional[list] = None) -> dict:
     """
     Read the flags AS A SCHEME — this is the lift from a flag to intelligence (Section 223.11).
 
@@ -277,16 +503,24 @@ def _intel(flags: list, level: str) -> dict:
         return any(f["id"] == fid for f in flags)
 
     if level == "unknown":
+        unread = "; ".join(unknowns or []) or "the data"
         return {"scheme": None, "stage": None, "likely_next": None,
-                "reasoning": "not enough data was read to judge; this is honestly unknown, not clean"}
+                "reasoning": f"not read: {unread}. This is honestly unknown, not clean"}
     if not flags:
         return {"scheme": None, "stage": None, "likely_next": None,
                 "reasoning": "no manipulation footprints on the data checked"}
 
     pump, spike, thin = has("pump-runup"), has("volume-spike"), has("illiquid")
     ladder, wash, absorb = has("circuit-ladder"), has("wash-churn"), has("absorption")
+    collapse = has("post-pump-collapse")
 
     # Strongest, most specific readings first.
+    if collapse:
+        return {"scheme": "pump-and-dump", "stage": "collapse",
+                "likely_next": "the fall runs on as late holders rush for thin bids; a bounce here is "
+                               "usually the operator's last exit",
+                "reasoning": "the run-up has been distributed and the price is collapsing; an oversold or "
+                             "mean-reversion reading invites catching the fall, so staying out protects master"}
     if pump and spike and (thin or ladder):
         return {"scheme": "pump-and-dump", "stage": "markup",
                 "likely_next": "a sharp distribution onto the buyers the run-up attracted",
@@ -300,7 +534,7 @@ def _intel(flags: list, level: str) -> dict:
     if ladder:
         return {"scheme": "operator-ladder", "stage": "markup",
                 "likely_next": "a continued walk-up until the operator unwinds, then a fast markdown",
-                "reasoning": "a thin stock walked up by near-limit closes reverses hard once the operator "
+                "reasoning": "a thin stock walked up by limit closes reverses hard once the operator "
                              "leaves, and the late buyer carries the fall"}
     if absorb:
         return {"scheme": "distribution-by-absorption", "stage": "distribution",

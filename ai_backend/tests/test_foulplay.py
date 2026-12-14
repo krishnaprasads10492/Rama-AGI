@@ -153,5 +153,128 @@ intel_blob = "".join(str(x["intel"]) for x in (a, p, w, u, t, ld, ab)).lower()
 check("no order/buy/sell language in any intel reading",
       not any(z in intel_blob for z in ('"buy', ' buy ', 'sell', 'order', 'place ')), intel_blob[:160])
 
+# ─── v1.1: unread is never clean (Section 232.1, D-3, N4) ─────────────────────────────────────────
+print("--- v1.1: removing an input turns the verdict into unread, never clean ---")
+no_vol = FP.assess([{k: v for k, v in b.items() if k != "volume"} for b in clean])
+check("the clean series is complete when volume is present", a["complete"] is True and a["unknowns"] == [])
+check("the same series with no volume field is 'unknown', not 'clean'", no_vol["level"] == "unknown", no_vol["level"])
+check("and it names every volume pattern it could not read",
+      all(any(u.startswith(pid + ":") for u in no_vol["unknowns"])
+          for pid in ("volume-spike", "absorption", "wash-churn", "illiquid")), str(no_vol["unknowns"]))
+check("an unread series is judged (ok) but not complete", no_vol["ok"] is True and no_vol["complete"] is False)
+zero_vol = FP.assess([{**b, "volume": 0} for b in clean])
+check("volume zero throughout is also 'unknown', not 'clean'", zero_vol["level"] == "unknown", zero_vol["level"])
+check("the intel says what was not read", "volume-spike:" in no_vol["intel"]["reasoning"]
+      and "not clean" in no_vol["intel"]["reasoning"], no_vol["intel"]["reasoning"])
+check("the placeholder that always said 'computable' is gone", not hasattr(FP, "_was_uncomputable"))
+pump_nv = FP.assess([{k: v for k, v in b.items() if k != "volume"} for b in pump])
+check("a price footprint is still reported when volume is missing",
+      has(pump_nv["flags"], "pump-runup") and pump_nv["level"] != "clean", str(pump_nv["flags"]))
+check("and the flag says volume was not read",
+      "volume not read" in next(f["what"] for f in pump_nv["flags"] if f["id"] == "pump-runup"))
+
+# ─── v1.1: price bands and locked circuits (D-4) ──────────────────────────────────────────────────
+print("--- v1.1: locked circuits and band-limit closes are the ladder ---")
+lock = [mk(100.0, 50_000) for _ in range(30)]
+c = 100.0
+for _ in range(6):
+    c = round(c * 1.05, 2)
+    lock.append({"date": "d", "open": c, "high": c, "low": c, "close": c, "volume": 10_000})
+lk = FP.assess(lock)
+lf = next((f for f in lk["flags"] if f["id"] == "circuit-ladder"), None)
+check("six locked 5% upper circuits are a ladder", lf is not None, str(lk["flags"]))
+check("locked circuits are the strongest ladder evidence: high", lf is not None and lf["severity"] == "high", str(lf))
+check("and the flag counts them as locked", lf is not None and "(6 locked)" in lf["what"], str(lf))
+check("the level is at least suspect, not 'watch'", lk["level"] in ("suspect", "manipulated"), lk["level"])
+
+
+def band_series(step_pct: float) -> list:
+    s = [mk(200.0, 50_000) for _ in range(30)]
+    px = 200.0
+    for _ in range(4):
+        p0 = px
+        px = round(px * (1 + step_pct / 100.0) / 0.05) * 0.05
+        s.append({"date": "d", "open": p0, "high": px, "low": p0 * 0.995, "close": px, "volume": 60_000})
+    return s
+
+
+two = band_series(2.0)
+check("four +2% closes at the high in a 2% band are a ladder",
+      has(FP.assess(two, {"priceBandPct": 2})["flags"], "circuit-ladder"))
+inf = next((f for f in FP.assess(two)["flags"] if f["id"] == "circuit-ladder"), None)
+check("without a band the 2% limit is inferred, and the flag says so",
+      inf is not None and "band inferred" in inf["what"], str(inf))
+check("in a 20% band the same +2% closes are not at the limit",
+      not has(FP.assess(two, {"priceBandPct": 20})["flags"], "circuit-ladder"))
+
+# ─── v1.1: interval awareness (D-5) ───────────────────────────────────────────────────────────────
+print("--- v1.1: intraday bars are read against the same time of day ---")
+TIMES = ("09:15", "09:20", "09:25", "09:30", "09:35", "09:40")
+
+
+def intraday(with_times: bool = True) -> list:
+    bars = []
+    for day in range(1, 9):
+        for j, t in enumerate(TIMES):
+            if day == 8 and j > 0:
+                break
+            v = 50_000 if j == 0 else 10_000            # every session opens on 5x volume
+            stamp = f"2026-12-{day:02d}T{t}:00" if with_times else f"2026-12-{day:02d}"
+            bars.append({"date": stamp, "open": 2000.0, "high": 2002.0, "low": 1998.0, "close": 2000.0, "volume": v})
+    return bars
+
+
+ib = intraday()
+as_daily = FP.assess(ib)
+as_5m = FP.assess(ib, {"interval": "5m", "symbol": "test"})
+check("read with daily thresholds, an ordinary opening bar looks like a spike",
+      has(as_daily["flags"], "volume-spike"), str(as_daily["flags"]))
+check("read as 5-minute bars, the same opening bar is ordinary",
+      not has(as_5m["flags"], "volume-spike"), str(as_5m["flags"]))
+check("and with nothing flagged and every applicable pattern read, it is clean",
+      as_5m["level"] == "clean", f'{as_5m["level"]} {as_5m["unknowns"]}')
+check("the daily-only patterns say not applicable, and that does not block clean",
+      sorted(x.split(":")[0] for x in as_5m["notApplicable"]) == ["circuit-ladder", "wash-churn"],
+      str(as_5m["notApplicable"]))
+check("intraday turnover is summed per session, so a liquid name is not 'illiquid'",
+      not has(as_5m["flags"], "illiquid"))
+check("the assessment carries the measurement key", as_5m["key"] == "NSE:TEST@5m", str(as_5m["key"]))
+check("no symbol, no key", a["key"] is None)
+nt = FP.assess(intraday(with_times=False), {"interval": "5m"})
+check("intraday bars without a time of day leave the bucketed patterns unread",
+      nt["level"] == "unknown" and any(u.startswith("volume-spike:") for u in nt["unknowns"]), str(nt["unknowns"]))
+
+# ─── v1.1: the dump after the pump (D-6) ──────────────────────────────────────────────────────────
+print("--- v1.1: the collapse after a pump is seen ---")
+dump = [mk(50.0, 5_000) for _ in range(30)]
+c = 50.0
+for _ in range(9):
+    c *= 1.07
+    dump.append(mk(c, 20_000))
+for _ in range(6):
+    c *= 0.90
+    dump.append(mk(c, 15_000))                      # 3x the pre-pump volume, falling 10% a bar
+dp = FP.assess(dump)
+cf = next((f for f in dp["flags"] if f["id"] == "post-pump-collapse"), None)
+check("a +83% pump followed by six -10% bars is flagged as a collapse", cf is not None, str(dp["flags"]))
+check("on heavy volume the collapse is high", cf is not None and cf["severity"] == "high", str(cf))
+check("in a thin name the collapse reads as the trap pattern", dp["level"] == "manipulated", dp["level"])
+check("the intel names the stage: collapse, not markup",
+      dp["intel"]["scheme"] == "pump-and-dump" and dp["intel"]["stage"] == "collapse", str(dp["intel"]))
+check("and it says why an oversold reading is the trap", "oversold" in dp["intel"]["reasoning"])
+check("a pump still rising is not a collapse", not has(p["flags"], "post-pump-collapse"))
+
+# ─── v1.1: the display label (D-14) ───────────────────────────────────────────────────────────────
+print("--- v1.1: the label reads footprints, not an accusation ---")
+check("every level has a label", set(FP.LABELS) == set(FP.LEVELS))
+check("'manipulated' is shown as a trap pattern consistent with manipulation",
+      p["label"] == "trap pattern, consistent with manipulation", p["label"])
+check("an unknown reading is labelled 'not read'", no_vol["label"] == "not read")
+check("no label uses the bare word 'manipulated'", all("manipulated" not in v for v in FP.LABELS.values()))
+
+v11_blob = "".join(str(x) for x in (no_vol, zero_vol, pump_nv, lk, as_5m, as_daily, nt, dp)).lower()
+check("no order/buy/sell language in any v1.1 output",
+      not any(z in v11_blob for z in ('"buy', ' buy ', 'sell', 'order', 'place ')), v11_blob[:160])
+
 print(f"\n  {_pass} passed, {_fail} failed\n")
 sys.exit(1 if _fail else 0)
