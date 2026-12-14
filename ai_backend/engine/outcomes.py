@@ -36,6 +36,7 @@ import numpy as np
 import pandas as pd
 
 from . import store
+from .signal_math import scorable_claim
 
 logger = logging.getLogger("stockmind-ai.outcomes")
 
@@ -201,6 +202,9 @@ def record_prediction(params: dict, signals: list[dict], ctx: dict) -> dict:
             "probability":     (s.get("probability") or 0) / 100.0,
             "rawProbability":  ctx.get("rawProb"),
             "directionalProbability": (s.get("directionalProbability") or 0) / 100.0,
+            # Which rule formed the edge. A SHORT without it was issued from P(up) and is
+            # left out of scoring (Section 231.1).
+            "edgeRule":      s.get("edgeRule"),
             "grade":         s.get("grade"),
             "validityBars":  s.get("validityBars"),
             "suppressed":    bool(s.get("suppressed")),
@@ -432,11 +436,21 @@ def learn(max_records: int = 5000) -> dict:
 
 # ── Measured statistics ───────────────────────────────────────────────────────
 
-def resolved_frame(symbol: Optional[str] = None) -> pd.DataFrame:
+def _resolved_records(symbol: Optional[str] = None) -> list[dict]:
     recs = [r for r in _read_jsonl(records_path())
             if r.get("resolved") and r.get("dataSource") != "mock"]
     if symbol:
         recs = [r for r in recs if r.get("symbol") == symbol.upper()]
+    return recs
+
+
+def resolved_frame(symbol: Optional[str] = None) -> pd.DataFrame:
+    """
+    The resolved claims that may be scored. A SHORT issued before the edge rule carried
+    P(up) as its probability (D-2), so it stays in the log and out of every score
+    (Section 231.1).
+    """
+    recs = [r for r in _resolved_records(symbol) if scorable_claim(r)]
     return pd.DataFrame(recs) if recs else pd.DataFrame()
 
 
@@ -463,6 +477,8 @@ def stats(symbol: Optional[str] = None) -> dict:
         "pending":      sum(1 for r in all_recs if not r.get("resolved")
                             and r.get("dataSource") != "mock"),
         "mockExcluded": sum(1 for r in all_recs if r.get("dataSource") == "mock"),
+        "preEdgeRuleShortsExcluded": sum(1 for r in _resolved_records(symbol)
+                                         if not scorable_claim(r)),
         "calibrationMeasured": False,
         "ece": None, "brierScore": None, "winRatePct": None,
         "meanPredicted": None, "adaptiveWeight": 1.0,

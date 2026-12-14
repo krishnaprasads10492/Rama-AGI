@@ -22,6 +22,11 @@ from .features import compute_features, compute_full_features_dict
 from .featureset import build_feature_map
 from .calibration import clamp_probability, regime_adjust
 from .data_fetcher import get_ohlcv
+# The edge, the barrier and the grade live in the stdlib module so a planted short can be
+# tested without numpy (Section 231). Imported under the old names: backtest.py and the
+# tests take `barrier_probability` and `GRADE_ORDER` from here.
+from .signal_math import (LONG, SHORT, EDGE_RULE, GRADE_ORDER, trade_edge, blended_edge,
+                          barrier_probability, grade_for as _grade_for)
 
 # ── Risk variants ─────────────────────────────────────────────────────────────
 # One bar of data yields ONE directional view. It used to yield N "signals" by calling
@@ -140,61 +145,30 @@ def _apply_mode(prob: float, mode: str, adaptive_weight: float = 1.0) -> float:
         return float(np.clip(0.4 * learning_p + 0.6 * realworld_p, 0.05, 0.99))
 
 # ── Signal builder ────────────────────────────────────────────────────────────
+# `barrier_probability` replaced fixed decrements of −0.18 for T2 and −0.38 for T3, which
+# took no account of where those targets were (Section 64). It now lives in signal_math.
 
-def barrier_probability(directional_prob: float, reward: float, risk: float) -> float:
-    """
-    Probability of reaching the target before the stop, given the directional edge and
-    the geometry of the two barriers.
-
-    P = (p * b) / (p * b + (1 - p) * a),  where a = reward distance, b = risk distance
-
-    Chosen because it behaves correctly at every limit:
-      - p = 0.5      → b / (a + b), the classic driftless first-passage result
-      - a = b        → p, so symmetric barriers just return the directional edge
-      - p → 1 or 0   → 1 or 0
-      - a ↑ with b fixed → probability falls, as a farther target must
-
-    This replaces hardcoded decrements of −0.18 for T2 and −0.38 for T3, which took no
-    account of where those targets actually were. A far target and a near one reported
-    the same penalty. See spec Section 64.
-
-    It is an approximation — it assumes the directional edge is constant over the
-    horizon and ignores volatility clustering — and is labelled as such wherever it
-    reaches master.
-    """
-    p = float(np.clip(directional_prob, 1e-6, 1 - 1e-6))
-    a = max(float(reward), 1e-9)
-    b = max(float(risk), 1e-9)
-    return float(np.clip((p * b) / (p * b + (1.0 - p) * a), 0.01, 0.99))
-
-
-def _grade_for(prob: float) -> str:
-    return ("A+" if prob >= 0.80 else "A" if prob >= 0.70 else
-            "B"  if prob >= 0.60 else "C" if prob >= 0.50 else "D")
-
-
-GRADE_ORDER = {"A+": 4, "A": 3, "B": 2, "C": 1, "D": 0}
-
-
-def _build_signal(rank, prob, direction, entry, sl, t1, t2, t3, capital, risk_pct,
+def _build_signal(rank, edge, direction, entry, sl, t1, t2, t3, capital, risk_pct,
                   reasons, extra=None, ensemble=None, total=16, variant=None):
     """
     Assemble the signal contract.
 
-    Now carries what the ensemble actually computed instead of discarding it
-    (spec Section 64): `suppressed` was hardcoded `False` — which is why
-    `suppressedCount` in the response was structurally always 0 — `regime` was
-    hardcoded `"trending"` regardless of what `detect_regime` returned, and the T2/T3
-    probabilities were fixed decrements rather than a function of the target distance.
+    `edge` is the probability that THIS trade's direction is right (`trade_edge`), never
+    the ensemble's P(up). Each caller forms it before blending or adjusting, because only
+    the caller knows which of its terms have a direction (Section 231.1).
+
+    Carries what the ensemble actually computed instead of discarding it (Section 64):
+    `suppressed` was hardcoded `False`, `regime` was hardcoded `"trending"`, and the
+    T2/T3 probabilities were fixed decrements rather than a function of target distance.
     """
     ens      = ensemble or {}
     max_risk = capital * (risk_pct / 100)
     risk_d   = abs(entry - sl)
     rr       = abs(t1 - entry) / (risk_d + 1e-9)
 
-    p1 = barrier_probability(prob, abs(t1 - entry), risk_d)
-    p2 = barrier_probability(prob, abs(t2 - entry), risk_d)
-    p3 = barrier_probability(prob, abs(t3 - entry), risk_d)
+    p1 = barrier_probability(edge, abs(t1 - entry), risk_d)
+    p2 = barrier_probability(edge, abs(t2 - entry), risk_d)
+    p3 = barrier_probability(edge, abs(t3 - entry), risk_d)
 
     grade = _grade_for(p1)
 
@@ -214,8 +188,10 @@ def _build_signal(rank, prob, direction, entry, sl, t1, t2, t3, capital, risk_pc
         "riskRewardRatio":    round(rr, 2),
         "validity":           _validity_ts(rank, total),
         "validityBars":       max(4, total - rank + 1),
-        # The directional view, and the geometry-aware probability of this variant.
-        "directionalProbability": int(round(clamp_probability(prob) * 100)),
+        # The view in the trade's own direction, and the geometry-aware probability of
+        # this variant. `edgeRule` says which rule formed the edge (Section 231).
+        "directionalProbability": int(round(clamp_probability(edge) * 100)),
+        "edgeRule":           EDGE_RULE,
         "probability":        int(round(p1 * 100)),
         "grade":              grade,
         "t1Probability":      int(round(p1 * 100)),
@@ -380,8 +356,17 @@ def _spot_signals(params: dict, ctx: dict = None) -> list[dict]:
     # ONE prediction for one bar of information.
     result   = MODEL_REGISTRY.ensemble_predict(features, feature_map=fmap)
     raw_prob = result["probability"]
-    prob     = _apply_mode(raw_prob, mode, adaptive_weight)
     _fill_ctx(ctx, df, is_real, features, result, raw_prob, fmap)
+
+    # The direction comes from the ensemble's own P(up). The mode adjustment and the
+    # adaptive weight then act on the trade's edge: the weight is measured on issued
+    # claims, and applied to P(up) it shrank longs, inflated shorts and could flip a long
+    # view into a short (Section 231.1).
+    if direction in ("long", "short"):
+        trade_dir = LONG if direction == "long" else SHORT
+    else:
+        trade_dir = LONG if raw_prob >= 0.5 else SHORT
+    edge = _apply_mode(trade_edge(raw_prob, trade_dir), mode, adaptive_weight)
 
     # Real measured ATR rather than the hardcoded 0.9% proxy the levels used to be
     # built from — `atr14_pct` was computed on every request and never read.
@@ -406,11 +391,9 @@ def _spot_signals(params: dict, ctx: dict = None) -> list[dict]:
             f"one bar of data — padding with noise would not add information"
         )
 
-    long_bias = direction != "short"
+    sign    = 1 if trade_dir == LONG else -1
     signals = []
     for i, v in enumerate(variants):
-        is_long = long_bias if direction in ("long", "short") else (prob >= 0.5)
-        sign    = 1 if is_long else -1
         entry   = base
         sl      = entry - sign * atr * v["sl"]
         t1      = entry + sign * atr * v["t1"]
@@ -418,7 +401,7 @@ def _spot_signals(params: dict, ctx: dict = None) -> list[dict]:
         t3      = entry + sign * atr * v["t3"]
 
         signals.append(_build_signal(
-            i + 1, prob, "LONG" if is_long else "SHORT",
+            i + 1, edge, trade_dir,
             entry, sl, t1, t2, t3, capital, risk_pct,
             base_reasons + [f"{v['name']} geometry — {v['note']}"],
             {"instrType": "spot", "spotPrice": round(base, 2),
@@ -492,13 +475,14 @@ def _futures_signals(params: dict, ctx: dict = None) -> list[dict]:
         atr_pct = 0.009
 
     count = min(_signal_count(params), len(RISK_VARIANTS))
+    trade_dir = SHORT if direction == "short" else LONG
     signals = []
     for i in range(count):
-        prob = _apply_mode(raw_prob, mode, adaptive_weight)
+        # The edge in the trade's direction, then the mode adjustment (Section 231.1).
+        edge = _apply_mode(trade_edge(raw_prob, trade_dir), mode, adaptive_weight)
 
-        is_long = direction != "short"
         v       = RISK_VARIANTS[i]
-        sign    = 1 if is_long else -1
+        sign    = 1 if trade_dir == LONG else -1
         atr     = fut_base * atr_pct
         entry   = fut_base
         sl = entry - sign * atr * v["sl"]
@@ -517,7 +501,7 @@ def _futures_signals(params: dict, ctx: dict = None) -> list[dict]:
         ]
 
         signals.append(_build_signal(
-            i + 1, prob, "LONG" if is_long else "SHORT",
+            i + 1, edge, trade_dir,
             entry, sl, t1, t2, t3, capital, risk_pct, reasons,
             {
                 "instrType": "futures", "spotPrice": round(base, 2),
@@ -573,15 +557,19 @@ def _options_signals(params: dict, ctx: dict = None) -> list[dict]:
     prob_reach = float(np.clip(1 - min(0.95, z_score * 0.28), 0.10, 0.90))
 
     count = _signal_count(params)
+    # Buying a put profits when the underlying falls. The chance of reaching breakeven has
+    # no direction, so only the P(up) term is flipped (Section 231.1).
+    trade_dir = LONG if opt_type == "CE" else SHORT
     signals = []
     for i in range(count):
         result = MODEL_REGISTRY.ensemble_predict(
             features + np.random.normal(0, 0.01, len(features))
         )
-        raw_prob = float(np.clip(result["probability"] * 0.6 + prob_reach * 0.4, 0.10, 0.95))
-        prob = _apply_mode(raw_prob, mode, adaptive_weight)
+        raw_edge = blended_edge(result["probability"], trade_dir, prob_reach, 0.6, 0.4)
+        edge = _apply_mode(raw_edge, mode, adaptive_weight)
         if i == 0:
-            _fill_ctx(ctx, df, is_real, features, result, raw_prob)
+            # The record keeps the ensemble's own P(up), as every other path does.
+            _fill_ctx(ctx, df, is_real, features, result, result["probability"])
 
         entry = max(0.5, premium * (0.95 + np.random.uniform(0, 0.1)))
         sl    = max(0.1, entry * (0.40 + np.random.uniform(0, 0.15)))
@@ -601,7 +589,7 @@ def _options_signals(params: dict, ctx: dict = None) -> list[dict]:
         ]
 
         signals.append(_build_signal(
-            i + 1, prob, "LONG" if opt_type == "CE" else "SHORT",
+            i + 1, edge, trade_dir,
             entry, sl, t1, t2, t3, capital, risk_pct, reasons,
             {
                 "instrType": "options", "spotPrice": round(base, 2),
@@ -679,8 +667,11 @@ def _deriv_recommendations(params: dict, ctx: dict = None) -> list[dict]:
             result = MODEL_REGISTRY.ensemble_predict(
                 features + np.random.normal(0, 0.02, len(features))
             )
-            raw_prob = float(np.clip(result["probability"] * 0.7 + abs(greeks["delta"]) * 0.3, 0.10, 0.95))
-            prob = _apply_mode(raw_prob, mode, adaptive_weight)
+            # A put's |delta| is already in the put's frame; only P(up) is flipped, and the
+            # ranking score below now ranks puts on their own edge (Section 231.1).
+            leg_dir = LONG if opt_type == "CE" else SHORT
+            raw_edge = blended_edge(result["probability"], leg_dir, abs(greeks["delta"]), 0.7, 0.3)
+            prob = _apply_mode(raw_edge, mode, adaptive_weight)
             cap_eff = (t1 - premium) / (premium + 1e-9)
             score = prob * rr * cap_eff * (1.0 if opt_type == "CE" else 0.95)
 
@@ -714,7 +705,7 @@ def _deriv_recommendations(params: dict, ctx: dict = None) -> list[dict]:
         lots = max(1, int((capital * risk_pct / 100) / (abs(c["entry"] - c["sl"]) * c["lotSize"] + 1e-9)))
         signals.append(_build_signal(
             i + 1, c["prob"],
-            "SHORT" if c.get("optType") == "PE" else "LONG",
+            SHORT if c.get("optType") == "PE" else LONG,
             c["entry"], c["sl"], c["t1"], c["t2"], c["t3"],
             capital, risk_pct, c["reasons"],
             {

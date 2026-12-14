@@ -1871,6 +1871,7 @@ authenticated **Master session**, not merely an open store.
 | 198 | Using other applications' capabilities: the security model, written before the first adapter | decided, nothing built | Section 168. Master: "integrate apps directly ... auto-check online for various upgrades ... secure and safe is top most non-negotiable." RESEARCHED: MCP is the standard, and it enforces no security at the protocol level; the named attack classes are tool poisoning, rug pulls, tool shadowing, confused deputy, token passthrough, session hijacking, SSRF via connectors and rogue server registration, with NSA guidance published. DECIDED: capability not code, approval PINNED by manifest digest so a rug pull disables itself, least privilege per adapter, no credential passthrough, outbound through the one client with a host allowlist, tool output is DATA and may never be executed or alter policy, and "auto-check" means auto-REPORT (I6). NEXT: master picks the first adapter; the model is the gate it must pass. |
 | 199 | The ten avatars as a capability taxonomy, and the gap it exposes | decided; it reorders the work | Section 169. Master: "Do the analysis of avatars and their capabilities in deep and make sure the capabilites of ASI are aligned." MAPPED all ten to real subsystems with honest status: Kurma, Narasimha, Vamana, Parashurama, Rama and Buddha are REAL; Varaha, Krishna and Kalki are PARTIAL; **Matsya is MISSING** - there is no copy of the record anywhere but one machine, and Varaha (restore), Kalki (reset to known-good) and Matsya all depend on it. Narasimha names what this project actually does best: finding rules that are true in form and false in effect. NEXT: build Matsya (ciphertext-only replication, Section 159.3 D7's shape) BEFORE anything in Section 168, because three functions depend on it. |
 | 200 | White-hat capability: one place that says what is exposed about this installation, with no outward reach | done | Section 170. Master: "start implementation. Item denied to build - consider whitehat capability to mitigate threats/blackhat situations." Taken as the defensive form of Section 167's protect mandate. BUILT: `lib/threatPosture.cjs` - pure, no HTTP client, no `net`, no `child_process`, writes nothing, so it cannot become a scanner by a later edit - consolidating nine signals that all existed and were never read together (unpatched or EOL Node, tripwire mismatch, credential in a remote URL, refused or expired token, unreadable vault, weak vault KDF, secrets in .env, critical/high advisories). A missing signal reports as `unknown`, never `clear`. REFUSED permanently: scanning, probing, exploitation, retaliation, auto-remediation. Wired into `start.cjs --diagnose` (Rama.bat option 4). `scripts/verifyThreatPosture.cjs` 67 checks 0 failures; 25 mutations all killed. Its own tests found two real defects: an all-unknown assessment rolled up to `clear` (fixed by adding the `unknown` rung), and no test pinned a finding severity so a downgrade of `credential-in-remote` survived (fixed by asserting the whole severity table). Real run reports `compromised` for the known-true tripwire state plus 3 honest unknowns - no false positives. NOT verified: `vault-unreadable` has no live coverage (no vault on this machine) and the `audit` signal is always `unknown` without the registry. See Section 170.5. NEXT: Matsya - ciphertext-only backup and replication (Section 169 gap) before any Section 168 adapter. |
+| 289 | T1: a SHORT is graded on its own edge (D-2) | done + verified on 3.14 (stdlib part); the numpy-dependent dispatcher rows NOT RUN here | SECTION 231. Master: "now check the spec file start to incorporate changes" (229.1). FOUND while checking the proposed fix: flipping inside `_build_signal` would also invert the options breakeven term and a put's |Δ|, and the adaptive weight (measured on issued claims) was scaling P(up), which shrank longs, inflated shorts and could turn a long view short. BUILT: stdlib `signal_math.py` (trade_edge, blended_edge, barrier, grades, scorable_claim, EDGE_RULE 1); all four dispatcher builders form the edge before blending and before the mode adjustment; `edgeRule` on every signal and record; pre-rule shorts left in the log and out of `stats`. VERIFIED: test_signal_math 30/0 (planted short 63% B), 3 named mutations killed, neighbouring Python and Node suites green (231.3). NEXT: T2, foulplay v1.1 and dharma v1.1 (Section 227.2, row 282); the dispatcher rows of test_signal_math run once T3 gives the engine a runtime. |
 | 288 | Rāma-wide raises: restore drill, observe→enforce by domain, event hooks, steering documents, MCP host, claimGate on StockMind outputs | approved 2026-12-14 (Q8); not built (T11) | 228.2. Each one keeps I1 to I18 untouched and the Section 170 refusals. NEXT: tranche T11. |
 | 287 | Arena map, behaviour monitor on master's own trades, drift detection, conformal cone, champion/challenger | approved 2026-12-14 (Q10); not built (T8 to T10) | 227.3 to 227.5. NEXT: tranches T8 to T10. |
 | 286 | Foul-play v2: exchange surveillance status, disclosures, three-witness verdict, expiry-window footprints, depth flicker, an evaluation set from SEBI orders | approved 2026-12-14 (Q4 option (a), Q11); not built (T7) | 227.2. NEXT: tranche T7. |
@@ -1878,7 +1879,7 @@ authenticated **Master session**, not merely an open store.
 | 284 | Propagation v2: one engine data location, reuse of unchanged blobs, a learned-state manifest, an inheritance report after restore | approved 2026-12-14 (Q6, Q13); not built (T6) | D-16, D-10 and 227.7. A source-checkout run keeps engine data in the repo, where neither road carries it. Every model file is re-stored as a new blob on every daily run, and nothing is deleted. NEXT: tranche T6. |
 | 283 | Evolution v2: lineage pays for its ancestors, forward-only promotion, only live strategies seed | approved 2026-12-14 (Q2); not built (T5) | D-9, principles N2 and N3. Uses `n_trials` (strategy_book.py:166) and `storedOnBar` (:183) that the book already stores. NEXT: tranche T5. |
 | 282 | foulplay v1.1 and dharma v1.1: unread is never clean, Indian price bands and locked circuits, interval awareness, post-pump collapse, display label, satya evidence | approved 2026-12-14 (Q2, Q5); not built (T2) | D-3 to D-8, D-14; principles N4 and N5. Stdlib only, so buildable and testable on 3.14 today. NEXT: tranche T2. |
-| 281 | SHORT-signal edge fix in `dispatcher._build_signal` | approved 2026-12-14 (Q2); not built (T1) | D-2. Edge = prob for LONG, 1 − prob for SHORT, before `barrier_probability` and `directionalProbability`. Worked example: issued 24% (grade D), correct 63% (grade B). NEXT: fix plus a planted-short test; re-score stored shorts from `rawProbability` and `direction`. |
+| 281 | SHORT-signal edge fix in `dispatcher._build_signal` | merged: built as row 289 (Section 231), at each call site rather than inside `_build_signal` | D-2. Edge = prob for LONG, 1 − prob for SHORT, before `barrier_probability` and `directionalProbability`. Worked example: issued 24% (grade D), correct 63% (grade B). Built differently from this design: the flip sits on the P(up) term at each call site (231.1), and stored shorts are excluded from scoring rather than re-scored. |
 | 280 | Learning rule v1: realised-direction label, one update per prediction, log-loss Hedge weights by model name, rule version, and replay | approved 2026-12-14 (Q2); not built (T4) | 227.1, principle N1. Fixes D-1. Weights carry `learningRule`; on mismatch they are discarded and re-derived from the outcomes log (which keeps `modelProbs`, up to 50,000 records). NEXT: after row 279. Planted-short, duplicate-variant, missing-middle-model and replay tests first. |
 | 279 | Make the StockMind engine runnable on master's machine without installing anything | approved 2026-12-14 (Q1); not built (T3) | 224.3 and 227.0. Every pinned dependency now ships a Windows wheel for CPython 3.14 (PyPI, checked 2026-12-14). A venv on master's own Python 3.14.4 inside `<userData>/python-env` is Rāma's folder, which I18 permits. Until then nothing in StockMind learns on his machine. NEXT: if approved, migrate the pins and run all 33 Python suites under 3.14. |
 | 278 | Section 223.9 doctrine: invariant number and the "no orders ever" citation | PROPOSED: correction only; waits for master's own words on Q3 (I20 is not locked) | D-11, D-12. 223.9 proposes "I17", which is the locked baseline/release invariant. I19 is reserved by `verifyInvariants.cjs:1226` for the credential scan, so the doctrine is proposed as **I20** (226.3). 223.9 also cites "I2" for "no orders ever". I2 is the Express-server authentication rule, and Section 212 (master's own direction) designs order placement B and C. NEXT: master decides Q3. |
@@ -27147,3 +27148,63 @@ Q1 is approved and not yet built (T3). The venv it builds sits inside `<userData
 - a plain "NOT verified here" line for anything that needs master's machine, a packaged build or a live broker response.
 
 Each tranche writes its decision into the live spec **before** building, takes the next free section and ledger numbers, and marks the matching row (277 to 288) as merged.
+
+---
+
+## SECTION 231 — T1: a SHORT is graded on its own edge (D-2)
+
+### 231.1 The decision, written before building
+
+D-2 (224.2) holds: `_build_signal` hands P(up) to `barrier_probability` as the edge of every trade, so a short the ensemble favours 70 to 30 is issued at 24% (grade D) instead of 63% (grade B). Checking the fix that 227.1 and row 281 propose against the four call sites showed it cannot go where they put it.
+
+**The flip goes on the P(up) term, at each call site, before anything is blended or adjusted.**
+- Spot and futures pass a mode-adjusted P(up), so for them the flip could sit anywhere.
+- Options pass `0.6 · P(up) + 0.4 · P(reach breakeven)`, and the reach term has no direction.
+- The derivative recommender passes `0.7 · P(up) + 0.3 · |Δ|`, and a put's |Δ| is already in the put's frame.
+- Flipping inside `_build_signal` would invert those other terms too. For a put with P(up) = 0.30 and P(reach) = 0.80, the right edge is 0.6 × 0.70 + 0.4 × 0.80 = 0.74. Flipping the blend gives 1 − (0.18 + 0.32) = 0.50.
+
+**The adaptive weight scales the edge, not P(up).**
+- `outcomes.stats` measures it as the win rate over the mean issued T1 probability, so it is measured on the trade's own claim.
+- Applied to P(up), a weight below 1 shrank every long edge and inflated every short one.
+- In spot mode `both` it also chose the direction: P(up) 0.55 × 0.85 = 0.47, so a long view was issued as a short.
+- So the direction is now chosen from the ensemble's unadjusted P(up), and the mode adjustment is applied to the edge. For a LONG every number is unchanged.
+
+**What the signal says.**
+- `directionalProbability` is the edge in the trade's direction. The glossary already promises that: "the ensemble's view on direction alone, before any stop or target is placed".
+- Every signal carries `edgeRule: 1`, and the outcome record keeps it.
+- `rawProbability` in the record is now the ensemble's P(up) on every path. Options used to store the blend, which cannot be taken apart again.
+
+**Claims already stored.**
+- A SHORT stored without `edgeRule` was issued from P(up). It stays in the log untouched, and is excluded from calibration and from the adaptive weight. `stats` reports how many were excluded.
+- It is not re-scored, which 224.2 and row 281 proposed. A re-scored number is a claim that was never issued, and `outcomes.py`'s rule is that only the issued claim is fair to score. The mode perturbation of the time cannot be reproduced either.
+- On master's machine the engine has never run (224.3), so the log there is expected to be empty.
+
+**Where the arithmetic lives.** `barrier_probability`, the grade ladder, the edge and the blend move to a new stdlib-only `ai_backend/engine/signal_math.py`, so the planted-short test runs on Python 3.14 with no numpy. `dispatcher.py` imports them under the old names, because `backtest.py` and `test_defects.py` import `barrier_probability` and `GRADE_ORDER` from it.
+
+**Seen, and not changed here.**
+- The derivative recommender's futures candidate is always LONG, even when the request says `direction: "short"`. That is a missing direction filter, not an inverted edge, and it gets its own change.
+- D-1, the learning label, is T4. Until then a SHORT that wins still credits the models that said "up".
+
+### 231.2 Built
+
+- **`ai_backend/engine/signal_math.py`, new and stdlib only.** `trade_edge(p_up, direction)` turns P(up) into the trade's edge and refuses any direction other than `LONG` or `SHORT`. `blended_edge` flips only the P(up) term of a blend. `barrier_probability` and the grade ladder moved here unchanged. `scorable_claim(rec)` says whether a stored claim may be scored. `EDGE_RULE = 1`.
+- **`dispatcher.py`, all four builders.**
+  - Spot: the direction comes from the unadjusted P(up), or from the request's `direction`; the mode adjustment and weight act on the edge.
+  - Futures: the edge is formed in the trade's direction before the mode adjustment.
+  - Options: `blended_edge(P(up), dir, P(reach), 0.6, 0.4)`; the record keeps the ensemble's P(up).
+  - Derivative recommender: `blended_edge(P(up), dir, |Δ|, 0.7, 0.3)`, so the ranking score also ranks puts on their own edge.
+  - `_build_signal` takes `edge`, sets `directionalProbability` from it, and stamps `edgeRule`.
+  - For a CALL or a LONG every number is the same as before, bit for bit.
+- **`outcomes.py`.** The record keeps `edgeRule`. `resolved_frame` leaves out a SHORT with no edge rule, and `stats` reports the count as `preEdgeRuleShortsExcluded`. Nothing in the log is changed or deleted.
+- **`ai_backend/tests/test_signal_math.py`, new**, registered as `npm run verify:signal-math` beside the other Python suites, outside the Node chain.
+
+### 231.3 Verified, and what is not
+
+Run here on Python 3.14.4, which has no numpy:
+- `python -m tests.test_signal_math`: **30 passed, 0 failed.** It covers the planted short (63%, grade B; the defect's own 24%, grade D reproduces), the mirror property on a nine-point grid, the put blend (0.74, where flipping the blend gives 0.50), CALL blends bit-identical to the old formulas, the barrier limits, the grade ladder, and `scorable_claim`.
+- **Three named mutations, all killed:** the SHORT edge returning P(up) reddens "T1 is issued at 63%"; flipping the finished blend reddens the put row; every claim scorable reddens "a short with no rule is NOT scorable". The file was restored byte-identical and the suite re-run green.
+- Unchanged and green: test_foulplay 30/0, test_dharma 27/0, test_flow 23/0, test_strategy_candidates 26/0, verifyCommentCensus 121/0, verifyInvariants all pass, verifyGlossary 48/0, verifyFieldEvidence 127/0, verifyUpdateEngine 44/0, verifyChartSessions 109/0, verifyMarketClock 134/0, verifyClaimGate 129/0. `py_compile` is clean on all three engine files.
+
+**NOT verified here:**
+- `dispatcher.py` and `outcomes.py` import numpy and pandas, which this machine does not have. The suite's second part drives `_build_signal` and `_spot_signals` with a stubbed ensemble: a short at weight 0.8 must read 56, and P(up) 0.55 must stay LONG. It prints `NOT RUN` here and counts nothing. It runs once the engine can (T3).
+- `test_defects.py` and `test_outcomes.py` need the same and were not run.
