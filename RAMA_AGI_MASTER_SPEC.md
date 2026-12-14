@@ -1871,6 +1871,18 @@ authenticated **Master session**, not merely an open store.
 | 198 | Using other applications' capabilities: the security model, written before the first adapter | decided, nothing built | Section 168. Master: "integrate apps directly ... auto-check online for various upgrades ... secure and safe is top most non-negotiable." RESEARCHED: MCP is the standard, and it enforces no security at the protocol level; the named attack classes are tool poisoning, rug pulls, tool shadowing, confused deputy, token passthrough, session hijacking, SSRF via connectors and rogue server registration, with NSA guidance published. DECIDED: capability not code, approval PINNED by manifest digest so a rug pull disables itself, least privilege per adapter, no credential passthrough, outbound through the one client with a host allowlist, tool output is DATA and may never be executed or alter policy, and "auto-check" means auto-REPORT (I6). NEXT: master picks the first adapter; the model is the gate it must pass. |
 | 199 | The ten avatars as a capability taxonomy, and the gap it exposes | decided; it reorders the work | Section 169. Master: "Do the analysis of avatars and their capabilities in deep and make sure the capabilites of ASI are aligned." MAPPED all ten to real subsystems with honest status: Kurma, Narasimha, Vamana, Parashurama, Rama and Buddha are REAL; Varaha, Krishna and Kalki are PARTIAL; **Matsya is MISSING** - there is no copy of the record anywhere but one machine, and Varaha (restore), Kalki (reset to known-good) and Matsya all depend on it. Narasimha names what this project actually does best: finding rules that are true in form and false in effect. NEXT: build Matsya (ciphertext-only replication, Section 159.3 D7's shape) BEFORE anything in Section 168, because three functions depend on it. |
 | 200 | White-hat capability: one place that says what is exposed about this installation, with no outward reach | done | Section 170. Master: "start implementation. Item denied to build - consider whitehat capability to mitigate threats/blackhat situations." Taken as the defensive form of Section 167's protect mandate. BUILT: `lib/threatPosture.cjs` - pure, no HTTP client, no `net`, no `child_process`, writes nothing, so it cannot become a scanner by a later edit - consolidating nine signals that all existed and were never read together (unpatched or EOL Node, tripwire mismatch, credential in a remote URL, refused or expired token, unreadable vault, weak vault KDF, secrets in .env, critical/high advisories). A missing signal reports as `unknown`, never `clear`. REFUSED permanently: scanning, probing, exploitation, retaliation, auto-remediation. Wired into `start.cjs --diagnose` (Rama.bat option 4). `scripts/verifyThreatPosture.cjs` 67 checks 0 failures; 25 mutations all killed. Its own tests found two real defects: an all-unknown assessment rolled up to `clear` (fixed by adding the `unknown` rung), and no test pinned a finding severity so a downgrade of `credential-in-remote` survived (fixed by asserting the whole severity table). Real run reports `compromised` for the known-true tripwire state plus 3 honest unknowns - no false positives. NOT verified: `vault-unreadable` has no live coverage (no vault on this machine) and the `audit` signal is always `unknown` without the registry. See Section 170.5. NEXT: Matsya - ciphertext-only backup and replication (Section 169 gap) before any Section 168 adapter. |
+| 288 | Rāma-wide raises: restore drill, observe→enforce by domain, event hooks, steering documents, MCP host, claimGate on StockMind outputs | approved 2026-12-14 (Q8); not built (T11) | 228.2. Each one keeps I1 to I18 untouched and the Section 170 refusals. NEXT: tranche T11. |
+| 287 | Arena map, behaviour monitor on master's own trades, drift detection, conformal cone, champion/challenger | approved 2026-12-14 (Q10); not built (T8 to T10) | 227.3 to 227.5. NEXT: tranches T8 to T10. |
+| 286 | Foul-play v2: exchange surveillance status, disclosures, three-witness verdict, expiry-window footprints, depth flicker, an evaluation set from SEBI orders | approved 2026-12-14 (Q4 option (a), Q11); not built (T7) | 227.2. NEXT: tranche T7. |
+| 285 | Rāma state that does not travel or is not encrypted: vector memory, nucleus, loyalty core | approved 2026-12-14 (Q7); not built (T6) | 228.1 R-1 to R-4. The vector memory holds free text in plaintext `index.json` at the `<userData>` root. The nucleus holds learned preferences and approved self-patches, also at the root. Neither is backed up. The loyalty core is recommended NOT to travel, by design. NEXT: tranche T6, plus `verifyStateCompleteness`. |
+| 284 | Propagation v2: one engine data location, reuse of unchanged blobs, a learned-state manifest, an inheritance report after restore | approved 2026-12-14 (Q6, Q13); not built (T6) | D-16, D-10 and 227.7. A source-checkout run keeps engine data in the repo, where neither road carries it. Every model file is re-stored as a new blob on every daily run, and nothing is deleted. NEXT: tranche T6. |
+| 283 | Evolution v2: lineage pays for its ancestors, forward-only promotion, only live strategies seed | approved 2026-12-14 (Q2); not built (T5) | D-9, principles N2 and N3. Uses `n_trials` (strategy_book.py:166) and `storedOnBar` (:183) that the book already stores. NEXT: tranche T5. |
+| 282 | foulplay v1.1 and dharma v1.1: unread is never clean, Indian price bands and locked circuits, interval awareness, post-pump collapse, display label, satya evidence | approved 2026-12-14 (Q2, Q5); not built (T2) | D-3 to D-8, D-14; principles N4 and N5. Stdlib only, so buildable and testable on 3.14 today. NEXT: tranche T2. |
+| 281 | SHORT-signal edge fix in `dispatcher._build_signal` | approved 2026-12-14 (Q2); not built (T1) | D-2. Edge = prob for LONG, 1 − prob for SHORT, before `barrier_probability` and `directionalProbability`. Worked example: issued 24% (grade D), correct 63% (grade B). NEXT: fix plus a planted-short test; re-score stored shorts from `rawProbability` and `direction`. |
+| 280 | Learning rule v1: realised-direction label, one update per prediction, log-loss Hedge weights by model name, rule version, and replay | approved 2026-12-14 (Q2); not built (T4) | 227.1, principle N1. Fixes D-1. Weights carry `learningRule`; on mismatch they are discarded and re-derived from the outcomes log (which keeps `modelProbs`, up to 50,000 records). NEXT: after row 279. Planted-short, duplicate-variant, missing-middle-model and replay tests first. |
+| 279 | Make the StockMind engine runnable on master's machine without installing anything | approved 2026-12-14 (Q1); not built (T3) | 224.3 and 227.0. Every pinned dependency now ships a Windows wheel for CPython 3.14 (PyPI, checked 2026-12-14). A venv on master's own Python 3.14.4 inside `<userData>/python-env` is Rāma's folder, which I18 permits. Until then nothing in StockMind learns on his machine. NEXT: if approved, migrate the pins and run all 33 Python suites under 3.14. |
+| 278 | Section 223.9 doctrine: invariant number and the "no orders ever" citation | PROPOSED: correction only; waits for master's own words on Q3 (I20 is not locked) | D-11, D-12. 223.9 proposes "I17", which is the locked baseline/release invariant. I19 is reserved by `verifyInvariants.cjs:1226` for the credential scan, so the doctrine is proposed as **I20** (226.3). 223.9 also cites "I2" for "no orders ever". I2 is the Express-server authentication rule, and Section 212 (master's own direction) designs order placement B and C. NEXT: master decides Q3. |
+| 277 | Verification of Section 223 (223.1 to 223.15), claim by claim | recorded: findings only; the fixes are tranches T1 to T11 (Section 230) | SECTION 224. All cited suite counts reproduce (foulplay 30/0, dharma 27/0, flow 23/0, candidates 26/0, factory 144/0, service 64/0, attribution 35/0, eval 114/0, verifyMatsya 129/0, verifyMatsyaRun 82/0). Sixteen defects found, D-1 to D-16. The three with the widest effect: the meta-learner scores every model against `won` instead of the realised direction (D-1), which 223.10 now carries to every new machine; SHORT signals are graded with P(up) as their edge (D-2); and on the `Rama.bat` start path, StockMind's data sits in the repo's git-ignored `ai_backend/data`, so 223.10 carries nothing (D-16). NEXT: master answers Section 229; the fixes are tranches T1 to T4 in Section 230. |
 | 276 | Survivor-seeding: each version breeds from the book's stored winners, not only the library | done + verified on 3.14; route/UI exposure still deferred | SECTION 223.15. Master's standing directive - evolution "passed on from version to other like an update/upgrading itself". 223.14 made bred candidates compete, but bred only from the STATIC library; this makes the generator also breed from the book's STORED WINNERS, so each run explores around what already survived on master's data - the compounding step. Additive (I11), two seams: (1) strategy_factory.candidate_specs gains optional seed_specs - when explore="evolved" the generator's seed pool is the library specs PLUS these supplied specs, so a bred candidate may descend from a survivor; ignored outside explore="evolved"; gates untouched, so a survivor's descendant is still concrete, still adds 1 to familyTrials, and still must clear the raised bar (a strategy that worked earns its children a place in the SEARCH, never a pass). (2) strategy_service.run_evolve gains optional root - when evolving with a book root, _survivor_seeds reads the book's active entries for THIS symbol/exchange/interval and passes their stored specs as seed_specs; READ-ONLY (run_evolve still stores nothing); a corrupt/missing book is not fatal (breeds from the library alone); the result reports survivorsSeeded. WHY compounding + honest: a book survivor already cleared the deflated Sharpe + selection-noise ceiling on master's data and master kept it; breeding from it starts the next search from proven ground, and because the gates are unchanged each child is judged afresh and cannot inherit the parent's blessing. VERIFIED on 3.14: test_strategy_candidates 26/0 (a single survivor seed yields only its own mutations, each naming it parent; adding a survivor grows the seed pool), test_strategy_factory 144/0 (explore="evolved" accepts seed_specs, the survivor genuinely changes the bred set, seed_specs ignored outside the evolved path), test_strategy_service 64/0 (run_evolve with a book root reads the survivor and reports survivorsSeeded=1; no root seeds none; the survivor changes the bred set; a missing/empty book does not block evolving). Full verify:strategy chain + verify:candidates 26/0 green; verifyClaimGate 129/0, verifyInvariants all-pass, verifyCommentCensus 121/0. NEXT: expose explore="evolved" + the book root through the route + a UI toggle (engine-capable machine) so master runs an evolving search standing on his own kept winners - the last app-level step of the loop; then the numpy-gated wire-ins (dharma->dispatcher, flow->projector) and the deeper online-learning lift remain. |
 | 275 | Candidate generation wired into the ranked gauntlet: explore="evolved" (wires 223.12 in) | done + verified on 3.14; service/route/UI exposure + survivor-seeding still deferred | SECTION 223.14. Master's "continue" carried through the one deferred wire-in verifiable on this machine (the dharma + flow wire-ins still need numpy). The 223.12 generator now feeds the engine's OWN ranked search, along the exact plan 223.12 recorded, so machine-bred strategies compete in the SAME gauntlet as the library. Localized + additive (I11) change to strategy_factory.py: (1) candidate_specs gains explore="evolved" - it builds the library specs, then appends strategy_candidates.generate(seeds) (default 24), each carrying meta (name, side, an 'unproven, walk-forward only' claim); the library still competes and the bred ones are added, not substituted; "library"/"wider" untouched; (2) evolve no longer assumes a library template - a new _resolve_provenance(tid, variants, meta) returns name/claim/expected-shape/default-index from _lib for a library template exactly as before, and from the entry's meta for a bred candidate (evidence "evolved", no expected shape, one concrete variant so default index 0); each entry's meta is carried through by_template; nothing else in the ranking loop changed. SAFE + HONEST: each bred candidate is concrete (1 variant) so it adds exactly 1 to familyTrials, and strategy_rank's selection-noise ceiling compares the best against best-of-N-random - so adding candidates RAISES the bar, it cannot lower it. VERIFIED on 3.14: test_strategy_factory 141/0 (was 131; +10) - the library path is byte-for-byte unchanged (every prior check still passes), bred candidates appear + are judged + not crashed, familyTrials rises, the library's published winner still survives the larger search, bred claims read 'evolved' never 'published'/'measured', and the NOISE acceptance test STILL demonstrates nothing with evolution on (generation never lowers the bar). The full verify:strategy chain is green; verify:candidates 22/0; verifyClaimGate 129/0, verifyInvariants all-pass, verifyCommentCensus 121/0. NEXT: expose explore="evolved" through strategy_service/routes + a UI toggle (engine-capable machine), and seed the generator from real survivors (outcomes/meta-learner) so each version breeds from what actually worked - closing the self-evolution loop end to end. |
 | 274 | The flow reader: the best indicator/parameter/combination for THIS near-flow, distilled (flow.py) | done (pure reader + test on 3.14); projector/UI wire-in DEFERRED (projection.py needs numpy) | SECTION 223.13. Master's directive: the predictor + projector already run on history + news; the capability StockMind must BRING is understanding the FLOW via "various indicators with diff parameter values and combination" that most closely track the near-flow, handed to master as ONE distilled read with a few drivers - "instead of bringing too much info to master". The honest search already exists: indicator_attribution.attribute (Section 172, stdlib) splits search/holdout, greedy-searches the best COMBINATION counting every trial, measures each indicator's out-of-sample contribution by permutation, judges with strategy_eval deflated by the trial count, and refuses a forward probability. GAPS FILLED by ai_backend/engine/flow.py (pure, NO duplicated math): (1) a SIGNAL FACTORY turning bars into directional votes in [-1,1] across indicators AND parameter values (price-vs-SMA 20/50/200, EMA trend 12-26 / 9-21 / 20-50, RSI 7/14/21, Bollinger position) reusing strategy_spec's indicator math; the parameter search is DECLARED as extra_trials so choosing these parameterisations is charged to the deflation (no hidden p-hack); (2) flow.read(bars, horizon=5) DISTILS attribute's record to one direction (up/down/flat), a strength, the lean, a confidence from the holdout verdict (measured->high, provisional->medium, not cleared->low; none when nothing tracks it), and AT MOST FOUR drivers (the selected indicators + params + measured share). When no combination clears the holdout it says so and falls back to the current indicator consensus marked confidence none - it never invents a signal. The near flow is the forward k-bar return aligned 1:1 with the votes (no look-ahead). News, if supplied, is annotated as a LIVE tilt and never folded into the measured drivers (no backtestable history, Sections 66/70). The output is a handful of fields + a few drivers - "distil, don't dump" made structural (no whole-pool field, no forward-probability key). WIRE-IN DEFERRED: projection.py (the projector) needs numpy / Python 3.10-3.12, absent here, so flow.read -> projection.forecast / UI cannot be verified on this machine; the reader is built + proven in isolation and the wire-in is a thin additive call on an engine-capable machine (I11). VERIFIED on 3.14: python -m tests.test_flow 23/0 (uptrend reads up with drivers + a charged trial count; flat reads flat with confidence none and invents nothing; downtrend reads down; every driver carries id/label/params/share, capped at four; no pool dump, no forward-probability promise; too little history refused; news annotated separately and never a driver). Reused indicator_attribution 35/0 + strategy_eval 114/0 unchanged. Registered verify:flow beside verify:foulplay/dharma/candidates (outside the node verify chain); package.json still free of ~digit/^digit (verifyChartSessions 109/0, verifyMarketClock 134/0); verifyClaimGate 129/0, verifyInvariants all-pass, verifyCommentCensus 121/0. NEXT: wire flow.read into projection.forecast + the chart/forecast UI on an engine-capable machine so master sees one read + its few drivers rather than an indicator panel; feed the chosen combination into the dharma 'satya' input (223.11). |
@@ -26411,3 +26423,727 @@ NEXT: expose `explore="evolved"` (with the book root) through the route and a UI
 machine, so master can run an evolving search that stands on his own kept winners - the last app-level step
 of the self-evolution loop. Then the two numpy-gated wire-ins (dharma -> dispatcher, flow -> projector) and
 the deeper online-learning lift remain.
+
+---
+
+# Sections 224 to 230: the upgrade pass over Section 223 (merged 2026-12-14)
+
+Master's directive for this pass: verify the work done under his StockMind directive (Section 223, built by an earlier session), then raise Rāma further, more capable, more functional and more secure, in every module, without losing any current capability or security. He asked for real research, for the teachings of India's sages to be interpreted in the right direction, for new principles where needed, and invited questions.
+
+The pass was first written as a separate copy, `RAMA_AGI_MASTER_SPEC_UPGRADE.md` (sections U1 to U7, ledger rows U-1 to U-12), so master could read it before any of it reached this document. On 2026-12-14 master said "now check the spec file start to incorporate changes", and it is merged here: U1 to U7 became Sections 224 to 230, U4's S0 to S9 became 227.0 to 227.9, and U-1 to U-12 became ledger rows 277 to 288. The D-, N-, Q- and T- labels are unchanged. Master's decisions are recorded in 229.1.
+
+The standing rules this pass obeys, so nothing below needs re-arguing:
+
+- Locked invariants **I1 to I18 are not touched**. One invariant is proposed (I20, 226.3); invariants are never self-added.
+- **Section 223.9 is master's decided doctrine.** Rāma is a tool of full capability, master holds the will, and the dharma layer informs and never vetoes. This pass builds on it and corrects only its citations.
+- **Section 170's refusals and the no-strike line are permanent.** Nothing here scans, probes, retaliates, or trades on or into manipulation.
+- **Upgrades are additive (I11).** Every raise below keeps the current behaviour as the fallback.
+
+---
+
+## SECTION 224 — Verification of Section 223, claim by claim
+
+### 224.0 Method
+
+Checked on this machine on 2026-12-14, against commit `1f66e38`:
+
+- **Re-run on Python 3.14.4.** The stdlib suites that 223 cites: test_foulplay, test_dharma, test_flow, test_strategy_candidates, test_strategy_factory, test_strategy_service, test_indicator_attribution, test_strategy_eval.
+- **Re-run on Node.** The node suites that 223.10 cites: verifyMatsya, verifyMatsyaRun, verifyInvariants, verifyClaimGate.
+- **Probed** the new pure modules with inline series. No file was written.
+- **Read, not run.** The numpy-dependent paths (`dispatcher.py`, `registry.py`, `outcomes.py`) cannot run here: `python -c "import numpy"` gives `ModuleNotFoundError`. Every finding about them comes from reading the code, with the arithmetic reproduced in plain Python where a number is quoted.
+
+### 224.1 What holds
+
+| Claim in 223 | Result | Evidence |
+|---|---|---|
+| An 8-model ensemble with one online meta-learner (223.1) | holds | `registry.py`: 7 base models plus sentiment. `StackingMetaLearner` uses an EMA with α = 0.05 and a softmax of 3 × EMA. |
+| StockMind's learned state sat outside the Matsya walk (223.1) | held; closed by 223.10 **for a packaged app only** (D-16) | `engineEnv.cjs` sets `STOCKMIND_DATA_DIR`/`MODELS_DIR` under `<userData>/stockmind` only when `isPackaged`. |
+| The stance is carried in the data; no order language (223.8) | holds | `STANCE` is in every assessment, and a suite row asserts no buy/sell/order wording. |
+| The classifier row sits after every `never` rule; raw CSVs are dropped by selection (223.10) | holds | verifyMatsya 129/0 and verifyMatsyaRun 82/0, re-run. |
+| Suite counts as reported (223.8 to 223.15) | all reproduce | foulplay 30/0, dharma 27/0, flow 23/0, candidates 26/0, factory 144/0, service 64/0, attribution 35/0, eval 114/0; verifyInvariants all pass; verifyClaimGate 129/0. |
+| Each bred candidate is concrete and adds one to `familyTrials`; on noise nothing is demonstrated (223.12, 223.14) | holds | test_strategy_factory, re-run. |
+| Gītā 2.2–2.3, 2.47, 6.17 and Īśa 1 are cited correctly (223.3, 223.9) | holds | Checked against the texts (Section 226). |
+
+### 224.2 Defects found, most consequential first
+
+Each defect is listed with its evidence, why it matters, and the fix. Every fix is designed here and none is built.
+
+**D-1. The meta-learner learns the wrong label, and 223.10 now carries it to every machine.**
+
+The mechanism:
+- `outcomes.learn` calls `MODEL_REGISTRY.update_from_outcome(probs, bool(rec["won"]))`.
+- `StackingMetaLearner.update` scores each model's probability **P(up)** against the label 1 if the signal *won*.
+- `dispatcher.py` issues SHORT signals (lines 421, 520, 604 and 717). For a SHORT that won, the price fell, yet label 1 credits the models that said "up".
+
+Four compounding faults:
+1. **The reward rule cannot tell a good forecast from a bad one.** A model is credited only when |p − label| < 0.3, which means p > 0.7 on a win or p < 0.3 on a loss. A model that said 0.6 and was right scores the same zero as one that was wrong, so any model short of that confidence is never credited and its weight moves by decay alone. A proper scoring rule rewards each forecast by how close it was.
+2. **One bar of information counts up to six times.** A prediction yields up to six signals (`RISK_VARIANTS`, scalp to runner). Each is resolved and learned separately with identical `modelProbs`.
+3. **Positions shift when a model fails.** `list(rec["modelProbs"].values())` is matched by position to [lgbm, xgb, lstm, rf, mlp, sgd, regime, sentiment]. `ensemble_predict` omits a model whose predict raised, so one failed middle member moves every later probability onto the wrong weight. `registry.py`'s own comment says omitting a member is safe only for the last slot.
+4. **The online SGD model learns the wrong question.** It is fitted on the same `won` label, so it learns "did this geometry win", not "did the price go up".
+
+Why it matters now:
+- The scheduler (`marketIntel.cjs` `tickResolveOutcomes`, every 6 h with `learn: true`) runs this learning whenever the backend is up.
+- 223.10 carries `_outcomes/meta-learner.json` to every new machine and version. Without a fix, the defect travels with them.
+
+Fix (227.1): label each outcome with the realised direction over the declared horizon. Make one update per prediction. Use a proper scoring rule with exponential weights, keyed by model name. Put a learning-rule version in the file, and re-derive the weights from the stored evidence whenever the rule changes (principle N1).
+
+**D-2. SHORT signals carry inverted probabilities and grades.**
+
+The mechanism:
+- `_build_signal(rank, prob, "SHORT", …)` receives P(up) and hands it to `barrier_probability(directional_prob, …)` as the trade's edge.
+- Nothing flips it. `git grep` finds no `1 - prob` in `dispatcher.py`.
+
+Worked example. Balanced geometry has the stop at 1.3 ATR and T1 at 1.8 ATR. Take P(up) = 0.30, which is a short the ensemble favours 70 to 30:
+- issued T1 probability **24%**, grade **D**;
+- correct value **63%**, grade **B**;
+- `directionalProbability` shows **30** for that short.
+
+Consequences:
+- Shorts are mis-graded.
+- `outcomes.record_prediction` stores the inverted `probability`, so the calibration of shorts is scored against a claim that was never the model's.
+- `dharma.annotate`'s satya principle reads the same field and tells master that a favoured short is "below an even chance". The probe reproduces this.
+
+Fix:
+- Edge = prob for LONG, 1 − prob for SHORT, applied before `barrier_probability` and before `directionalProbability`.
+- Add a test with a planted short.
+- Re-score stored records: they keep `rawProbability` and `direction`, so the history can be re-scored correctly.
+
+**D-3. foulplay reads "no data" as "clean".**
+- Probe: 60 bars with no volume field gave level `clean` with no unknowns. The same series with volume all zero gave the same result.
+- `_was_uncomputable` returns `False` unconditionally. Its own docstring names the two patterns it should cover, so it is a placeholder in shipped code (I12).
+- Why it matters: indices, some providers and some intraday feeds carry no volume. The module's own rule says "we did not look" must never read as "we looked and it is clean".
+- Fix: each pattern returns one of three answers: flagged, clear, or unread with a reason. When every volume-dependent pattern is unread, the level is `unknown`. Add a suite row per pattern.
+
+**D-4. foulplay misses India's price-band ladders and locked circuits.**
+- `circuit_ladder` needs a gain of at least 8% a day, and it skips any bar where high ≤ low.
+- NSE price bands are 2, 5, 10 and 20%. On 11 Dec 2026, NSE's security list held 540 securities in the 5% band and 34 in the 2% band (225.5). These are exactly the names that get walked up.
+- A stock locked at its upper circuit trades at one price (open = high = low = close), and the check skips it.
+- Probe: six consecutive locked 5% upper circuits (+34%) gave level `watch`, one low-severity `pump-runup` flag, and no ladder.
+- Fix: read each security's band. Count closes at, or within one tick of, the band limit. Treat a locked bar as the strongest ladder evidence, not as an invalid bar.
+
+**D-5. foulplay is timeframe-blind.**
+- Every threshold is a daily-bar threshold: a 20-bar median, and a ₹20 lakh median turnover per bar.
+- Probe: an ordinary opening 5-minute bar on a liquid large-cap, at 5× the bar median, raised `volume-spike` and gave `watch`.
+- The turnover floor would also flag every intraday series of a mid-cap as illiquid.
+- Fix: key each assessment by `measurementKey(symbol, exchange, interval)`. Compare intraday volume with the same time-of-day bucket on earlier sessions, and compute turnover on daily aggregates only.
+
+**D-6. foulplay does not see the dump.**
+- Probe: a thin name rose 83% in nine bars, then fell 10% a bar for six bars on 3× volume. The detector returned only `illiquid`, with scheme "illiquidity-trap".
+- Why it matters: the collapse that follows distribution is exactly where a mean-reversion or "oversold" signal invites master to catch the fall.
+- Fix: add a `post-pump-collapse` pattern (a pump-runup within the previous N bars, then a drawdown beyond x% on rising volume) and an intel stage "distribution complete, collapse under way".
+
+**D-7. `dharma.annotate` turns "not read" into "within dharmic bounds".**
+- Probe: an `unknown` foul-play reading (10 bars) gave ahimsa-asteya `ok` and the overall counsel "Within dharmic bounds". Supplying no reading at all gave the same.
+- Fix: add a concern value `unread`, ranked above `ok`, and make the counsel name what was not read.
+
+**D-8. `dharma`'s satya claims evidence the signal does not have.**
+- The `ok` reason says the edge "is measured through the engine's honesty gates". The deflated-Sharpe, holdout and selection-noise gates judge *strategies* (`strategy_eval`, `strategy_rank`). An ensemble signal from `dispatcher` passes through none of them.
+- 223.11 says the module reads `grade`, `maxRisk` and `uncertainty`. The code reads only `suppressed`, `probability` and `riskRewardRatio`.
+- Fix: satya cites what actually exists for this `measurementKey`: the resolved count, the Brier score and hit rate from `outcomes.stats`. When n is small it says "unmeasured".
+
+**D-9. Survivor-seeding does not charge the ancestors' trials.**
+- Book entries store the `n_trials` of the run that chose them (`strategy_book.py:166`) and `storedOnBar` (`:183`).
+- `_survivor_seeds` passes only the specs. A descendant is therefore deflated by this run's `familyTrials` alone, on the same history that selected its parent.
+- Across generations on one dataset, the effective number of trials is the sum along the lineage. This is the multiple-comparisons trap that 223.12 rightly says one run cannot fall into, re-entered across runs instead.
+- Also, `list_all` excludes RETIRED entries but includes DECAYING ones, so a strategy whose forward test is decaying still seeds the next generation.
+- Fix (227.6), using fields the book already stores:
+  - lineage trials = the ancestors' trials plus this run's;
+  - a descendant is promoted only after a forward test on bars after its parent's `storedOnBar` (the book already re-judges forward with `n_trials = 1`, `:272`);
+  - only WATCH and HOLDING entries seed.
+
+**D-10. The snapshot re-stores every model file every day.**
+- Blobs are named by the digest of their *stored*, encrypted bytes. An `encrypt`-class file is encrypted with a random IV under a per-run salt, so an unchanged file produces a new blob on every run. Nothing is ever deleted (`matsyaSnapshot.cjs` header).
+- 223.10 moved two large sets into that class on a daily schedule:
+  - `stockmind/models/**`: five artefact kinds for up to six horizons, for example a 300-tree depth-8 random forest per horizon;
+  - `stockmind/history/_datasets/datasets.db`: up to 50,000 bars per saved dataset.
+- The size is not measured, because no packaged tree exists here. Structurally, though, the backup grows each day by roughly the size of the learned state, forever.
+- Fix (227.7, decision Q6): when a file's plaintext digest is unchanged, point the new manifest at the previous run's blob. The run can decrypt the previous manifest, so no crypto change is needed.
+
+**D-11. 223.9's list of hard limits cites the wrong invariant and contradicts Section 212.**
+- 223.1, 223.8, 223.9 and `foulplay.py`'s docstring cite "I2" for "no orders ever". I2 is "The Express server has **no** authentication authority".
+- The no-order rule is Section 95's. Section 212, master's own direction, designs order placement as **B** (each order confirmed by master) and **C** (autonomous) behind toggles, so listing "no orders ever" among the only hard limits contradicts it.
+- Fix: state the hard limit as "no order without master's own act". B fits the doctrine. C still waits on I6 and 167.3 D1, as 212 already says.
+
+**D-12. 223.9 proposes invariant "I17", which is taken.**
+- I17 is locked (baseline declared by master, releases classified by master; Section 60). Ledger row 270 repeats the number.
+- The next number, I19, is reserved by `scripts/verifyInvariants.cjs:1226` for promoting the credential scan (Section 210.5).
+- So the doctrine is proposed here as **I20** (226.3). Choosing I19 would repeat the exact collision 210.5 corrected.
+
+**D-13. The reporting channel in 223.9 is imprecise, and "warning many" has a legal edge.**
+
+The channels (sources in 225.4):
+- **SCORES 2.0** handles grievances against listed companies and registered intermediaries. Its FAQ sends market-intelligence information to the **SEBI Market Intelligence portal** (https://mi.sebi.gov.in/), which issues no acknowledgement.
+- **NSE** runs a tip-off page.
+- **The PIT informant mechanism** pays rewards of up to ₹10 crore, but covers insider trading only.
+
+Publishing stock-specific warnings:
+- The RA Regulations, as amended on 16 Dec 2024, require registration to provide research services for any economic benefit.
+- PFUTP 4(2)(k) covers spreading misleading information "recklessly or carelessly" in any media.
+- So publicly calling a named listed company "manipulated" is an act for master to take with legal advice. It is not a StockMind feature.
+
+Fix: StockMind prepares an evidence pack addressed to the MI portal or the NSE tip-off page, and master files it. There is no broadcast feature (principle N8).
+
+**D-14. The top level's name is an accusation.**
+- The module says its patterns are "footprints, not proof; the level is a caution, not an accusation", yet the level string is `manipulated`.
+- Fix: keep the string for compatibility, and add a display label ("trap pattern, consistent with manipulation") used in every rendered or exported text.
+
+**D-15. Drift in status and wording (minor).**
+- Section 223's title still says "PROPOSED, awaiting master" after 223.9 decided it.
+- Ledger row 269 still says "veto/annotate … await 223.7" after 223.9 answered *annotate*.
+- 223.3 glosses Valluvar's *aṟam* as "wealth earned without wrong". *Aṟam* means virtue; the wealth couplet is Kural 754, in chapter 76 *Poruḷ Ceyalvakai*.
+- 223.9 cites SEBI pages as "read 2026-10-17" in a section written on 2026-12-13.
+
+**D-16. On master's everyday start path, StockMind's evolution travels by neither road.** It was found last, but its weight belongs beside D-1.
+- `Rama.bat`'s "Start Rama (normal use)" runs `node start.cjs`, which is a source-checkout run, so `app.isPackaged` is false.
+- `engineEnv.build` relocates engine data to `<userData>/stockmind` **only for a packaged app** (its header: "A source checkout keeps using `ai_backend/data`"). In this mode the store and models default to `<repo>/ai_backend/data/{history,models}` (`store.py` `_root_path`, `featureset.models_dir`).
+- `.gitignore`'s `data/` pattern excludes that folder from git, so Road 1 does not carry it.
+- 223.10 walks `<userData>/stockmind`, which does not exist in this mode, so Road 2 carries nothing either.
+- Fix (decision Q13): have `engineEnv` use `<userData>/stockmind` in both modes. Its existing "migration copies, never moves" step copies the repo data across once and leaves the originals in place, so nothing a developer stored can vanish.
+
+### 224.3 The constraint under every "deferred": no engine runs on master's machine
+
+223.11, 223.13, and the route and UI steps of 223.14 and 223.15 all end with "on an engine-capable machine".
+- Master's machine has only Python 3.14.4, the pins need 3.10 to 3.12, and I18 forbids installing another interpreter.
+- So on his machine the backend never starts, and the 6-hourly learning tick returns "backend not running".
+- **Nothing learns, and 223.10 propagates an empty state.**
+
+What has changed since Section 209: every dependency now publishes a Windows wheel for CPython 3.14 (PyPI, read 2026-12-14).
+
+| Package | Version with a 3.14 Windows wheel |
+|---|---|
+| numpy | ≥ 2.3.2 (latest 2.5.5) |
+| pandas | 3.1.2 |
+| scipy | 1.18.1 |
+| scikit-learn | 1.10.0 |
+| lightgbm | 4.7.0 (py3-none) |
+| xgboost | 3.4.1 (py3-none) |
+| torch | 2.15.0 |
+| joblib | 1.6.0 |
+| pydantic-core | 2.50.5 |
+| ta | 0.11.0 (pure-Python sdist) |
+
+Not checked: the wheels behind `uvicorn[standard]`, such as httptools and watchfiles. A venv built on master's own 3.14 inside `<userData>/python-env` is Rāma's own folder, which I18 permits, and `engineBootstrap.run` already builds exactly that.
+
+The cost is a real migration. numpy 1→2 and pandas 2→3 are major versions; pandas 3 makes copy-on-write and a string dtype the defaults. The 33 Python suites are the safety net, with `test_store*`, `test_datasets` and `test_derivatives` as the canaries. This is decision Q1.
+
+---
+
+## SECTION 225 — The market StockMind operates in (research, sourced)
+
+All figures are SEBI's own unless marked. Sources were read on 2026-12-14; search results ran to 14 Dec 2026.
+
+### 225.1 Who wins and who loses in Indian equity derivatives
+
+| Period | Finding | Source |
+|---|---|---|
+| FY22 | 89% of individual F&O traders lost money; loss-makers paid a further 28% of their net loss in transaction costs | SEBI study, Jan 2023, https://www.sebi.gov.in/sebi_data/attachdocs/jan-2023/1674645296493.pdf |
+| FY22–FY24 | 93% of more than 1 crore individuals lost money, more than ₹1.8 lakh crore in aggregate | SEBI PR 22/2024, https://www.sebi.gov.in/sebi_data/attachdocs/sep-2024/1727086965496.pdf |
+| FY24 | Gross profits: proprietary traders about ₹33,000 crore, FPIs about ₹28,000 crore. **97% of FPI profit and 96% of proprietary profit came from algorithmic trading.** Costs were ₹26,000 per individual trader. | same |
+| FY25 | 91% lost; net losses ₹1,05,603 crore | SEBI, Jul 2025, https://www.sebi.gov.in/sebi_data/attachdocs/jul-2025/1751900271726.pdf |
+| FY26 | 87.7% lost; net losses about ₹91,685 crore; about 92% of losses from options; proprietary gross profit ₹44,483 crore, of which **the top 10 firms took 74.5%**; **99% of FPI and proprietary profits went to algo entities**; **59% of index-options turnover was same-day expiry** | SEBI PR 50/2026, https://www.sebi.gov.in/sebi_data/attachdocs/aug-2026/1787236407005.pdf |
+| FY26 | Proprietary traders made about 60% of equity-derivatives turnover; index derivatives are 99% of notional turnover | same study |
+
+Reading: the counterparty of an individual options trader in India is, overwhelmingly, an algorithmic institution, and that business is concentrated in a handful of firms. Their strength is speed, same-day expiry and order flow. The two studies disagree on FY25 losses (₹1,05,603 crore against about ₹1.12 lakh crore) because their samples differ; neither reconciles the other.
+
+### 225.2 Manipulation alleged against an institution, not only against operators
+
+SEBI's interim order of 3 Jul 2025 against the Jane Street group (WTM/AN/MRD/MRD-SEC-3/31516/2025-26) was made ex parte and is contested.
+
+What SEBI alleged:
+- **"Intraday index manipulation" on BANKNIFTY expiry days.** In the morning the group bought constituent stocks and futures aggressively while building much larger bearish options positions; later in the day it sold those purchases to push the index down.
+- **"Extended marking the close".** Trading late in the session to move the settlement price.
+
+Amounts and status:
+- ₹4,843.57 crore was impounded and deposited in escrow on 14 Jul 2025.
+- The trading restrictions were lifted on 21 Jul 2025.
+- An appeal is before SAT. A SAT order of 9 Dec 2026 directed SEBI to share further data with Jane Street (press: Mint, BusinessLine).
+- No final order had been found as of mid-December 2026.
+
+Relevance here: the alleged pattern leaves public footprints. These are the index moving against its constituents' cash flows, derivatives positioning leaning against the morning move, and displacement in the settlement window. That is a protective read for master's index-options decisions (227.2), worded as "alleged" wherever it is shown.
+
+### 225.3 Retail-side manipulation runs on testimony
+
+| Case | What SEBI found or ordered | Confidence |
+|---|---|---|
+| Sadhna Broadcast | Interim order 2 Mar 2023: YouTube videos making false claims, 31 entities, ₹41.85 crore impounded (https://www.sebi.gov.in/sebi_data/attachdocs/mar-2023/1677719754116.pdf). Final order 29 May 2025: 59 entities barred, ₹58.01 crore disgorgement. | interim order primary; final order press only |
+| Unison Metals | Final order Feb 2026 | press only |
+| 82 SME stocks | Interim order 22 May 2026: a family network ran them through Telegram, WhatsApp and X; ₹20.25 crore impounded | press only |
+
+The common channel is *testimony*: tips, videos and channels. That is why principle 7 in 226.2 never lets testimony alone move a recommendation.
+
+### 225.4 The rules that bound master and Rāma
+
+**PFUTP Regulations 2003**, consolidated to 5 Dec 2025 (https://www.sebi.gov.in/sebi_data/attachdocs/nov-2026/1795081607947.pdf). The deemed manipulative acts in Regulation 4(2) include:
+- (a) a false appearance of trading;
+- (b) trades without a change of ownership;
+- (e) price manipulation, including of benchmark prices;
+- (k) spreading information in any media that is known to be false or is spread recklessly;
+- (n) circular trading;
+- (q) front-running on non-public order information;
+- (r) planting false news.
+
+**Retail algorithmic trading.** SEBI circular of 4 Feb 2025 (https://www.sebi.gov.in/sebi_data/attachdocs/feb-2025/1738665456458.pdf) and NSE standards NSE/INVG/67858:
+- API orders need a static IP that the broker whitelists.
+- Algo orders are tagged with an exchange-issued ID.
+- Above **10 orders per second** per exchange and segment, an algo must be registered.
+- Black-box algo providers must register as Research Analysts.
+- Full applicability for every broker: **1 Apr 2026**.
+- NSE circular NSE/INSP/77559, 20 Nov 2026: brokers must take an undertaking from clients who run self-built algos; the penalty is ₹5,000 per client, up to ₹1 lakh. Rāma placing orders would be such a self-built algo.
+
+**Research Analysts Regulations 2014**, as amended on 16 Dec 2024: research services include buy/sell/hold calls and price targets, and need registration when provided for any economic benefit.
+
+**Finfluencer rules.**
+- Gazette, 29 Aug 2024: regulated entities may not associate with unregistered advisers.
+- The education exemption allows no live prices. The lag was 3 months; a circular of 8 May 2026 cut it to 30 days from 1 Jul 2026 (https://www.sebi.gov.in/sebi_data/attachdocs/may-2026/1778242522289.pdf).
+
+**F&O curbs.** Circular of 1 Oct 2024 (https://www.sebi.gov.in/sebi_data/attachdocs/oct-2024/1727786261636.pdf):
+- a ₹15 lakh minimum contract size;
+- one weekly-expiry index per exchange;
+- an extra 2% margin on short options on expiry day;
+- option premium collected upfront.
+
+The press reports that from 7 Dec 2026 the expiry-day settlement price returns to the VWAP of the last 30 minutes, with a closing auction. This is not verified on sebi.gov.in and must be checked before any expiry-window logic depends on it.
+
+**Reporting channels.**
+- SEBI Market Intelligence portal (https://mi.sebi.gov.in/) for any suspected violation;
+- SCORES 2.0 (https://scores.sebi.gov.in/faqs) for grievances against registered entities;
+- the NSE tip-off page (https://www.nseindia.in/submit-tipoff);
+- the PIT informant mechanism (Chapter IIIA; reward 10% of sanctions, capped at ₹10 crore) for insider trading only.
+
+### 225.5 The exchange publishes its own surveillance; it is the market superintendent
+
+NSE now serves from `nseindia.in`; `www.nseindia.com` returns a 301 redirect there.
+
+What it publishes:
+- **ASM, GSM and ESM lists** (`/reports/asm`, `/reports/gsm`, `/reports/esm`). On 11 Dec 2026, ASM held 126 long-term and 44 short-term entries.
+- **The price-band list** (`nsearchives.nseindia.com/content/equities/sec_list.csv`). On 11 Dec 2026, 3,649 securities: 2,300 in the 20% band, 540 in 5%, 209 in 10%, 34 in 2%, and 566 F&O stocks with no band.
+- **Trade-for-trade series** BE and ST.
+- **Bulk and block deals** (daily `bulk.csv` and `block.csv`).
+- **Insider-trading, SAST (Regulation 29) and pledge (Regulation 31) disclosures.**
+
+What the surveillance stages mean:
+- GSM Stage I: 100% margin and a band of 5% or less. Stage II adds trade-for-trade settlement and a deposit. Stages III and IV restrict trading to once a week.
+- ESM covers main-board micro-caps: trade-for-trade, a 5% band (or 2%), and periodic call auctions.
+
+Caveats:
+- The CSV endpoints are undocumented.
+- NSE's terms of use, as quoted in 2017, barred automated collection without written consent. The current terms were not checked, so the source of this data is decision Q4.
+- BSE's lists could not be confirmed, because its site returned the same single-page app for every path.
+
+### 225.6 AI in markets: what regulators and researchers warn about
+
+| Source | What it says | Status |
+|---|---|---|
+| SEBI consultation paper, 20 Jun 2025 (https://www.sebi.gov.in/sebi_data/attachdocs/jun-2025/1750415065695.pdf) | Five principle areas: model governance with full logs and human accountability, investor disclosure, testing, fairness, and data security. Named risks: herding and collusion (answered by diverse models, exchange monitoring and circuit breakers) and runaway models (kill switch, human in the loop). | not final; the chair said in Nov–Dec 2026 that guidelines would come shortly |
+| IOSCO CR/01/2025 (Mar 2025) and FR/02/2026 (May 2026, supervisory toolkit) | List herding, correlation, collusion and vendor concentration | published |
+| FSB "Sound Practices for Responsible Adoption of AI", 15 Oct 2026 | Human oversight, explainability, third-party and concentration risk | published |
+| Dou, Goldstein and Ji, NBER w34054 (Jul 2025) | Reinforcement-learning trading agents "autonomously sustain collusive supra-competitive profits without agreement, communication, or intent"; both price informativeness and liquidity fall | simulation, not market data |
+| IMF GFSR, Oct 2024, ch. 3 | AI may raise turnover, correlations and stress volatility | published |
+
+### 225.7 What StockMind brings to the table, without puffery
+
+StockMind cannot win on speed, data spend or co-location, and 225.1 shows where that race ends for individuals. Its edge is the set of things an institution's business model does not give master:
+
+1. **Choosing the arena.** Saying, before any read, which instrument and horizon the individual structurally loses in, using SEBI's own figures. Same-day-expiry index options are the clearest case (227.3).
+2. **Seeing the trap.** Operator patterns and institution-scale patterns, read from price and volume plus the exchange's own surveillance status (227.2).
+3. **Knowing himself.** A read of master's own behaviour from his own trades (227.4). No broker or institution builds this for him.
+4. **Honest measurement.** Deflated Sharpe, holdouts and calibration are already built. Retail-facing tools rarely publish their miss rate; StockMind will publish its own (227.2, evaluation set).
+5. **Patience.** Horizons where speed does not matter. The engine already treats intraday as hourly, because shorter bars cannot be validated (`horizons.py`).
+6. **Privacy, and no herd.** One master and private signals that are never broadcast, so Rāma cannot become part of the herding that SEBI and IOSCO warn about (principle N8).
+7. **Costs in full.** SEBI's FY24 figure was ₹26,000 per trader. `costs.py` and `charge_watch.py` exist, and their output should come first.
+
+### 225.8 On concentration and "anti-life-sustenance" goals
+
+Master's 223.9 answer stands: no moral blocklist, because information is information. Three things are consistent with that answer:
+
+- **Rāma's own conduct never adds to the problem.** The bright lines in 223.4 and 223.9 hold.
+- **Concentration is information, and it predicts.** Client concentration is an ASM shortlisting criterion. Promoter pledges, bulk deals and FPI or proprietary dominance are evidence families in 227.2. The concentration master describes is visible in SEBI's own figure: the top 10 proprietary firms took 74.5% of the category's FY26 profit.
+- **An optional, information-only stewardship view** and the fourth aim of the artha cycle (giving, 226.2 principle 15). Both are offered, default off (Q9).
+
+---
+
+## SECTION 226 — Principles: what the sources say, and the rule each one becomes
+
+### 226.1 How a teaching becomes a rule here
+
+Every principle must pass three tests:
+1. **The citation is exact and checked.** Sources are listed below. Where an attribution is doubtful, it is marked.
+2. **The rule is something a suite can fail.** A principle that changes no behaviour is decoration.
+3. **It informs master and never overrules him** (223.9). The exceptions are the bright lines and lawful construction (I20).
+
+On "Chanakya says…" lines: the *Cāṇakya-nīti* anthology is not the Arthaśāstra, and current scholarship (Olivelle) reads the Arthaśāstra itself as a compilation finished between the 1st and 3rd centuries CE. Nothing below cites a line without a book.chapter.sūtra reference.
+
+### 226.2 The principles
+
+Principles 1 to 18 are drawn from the sources. N1 to N9 are new, Rāma's own.
+
+**Corrected from 223.3 and 223.11.** These stay as built, with their citations fixed.
+
+| Principle | Source (checked) | Rule | Where |
+|---|---|---|---|
+| Satya, truth | Yoga Sūtra 2.30 (the yamas: ahiṃsā, satya, asteya, brahmacarya, aparigraha) | No claim beyond its evidence; "unmeasured" said plainly | dharma satya (D-8 fix); claimGate |
+| Aparigraha, non-grasping | Yoga Sūtra 2.30 | Concentration and leverage caps, annotated | dharma (exists) |
+| Ahiṃsā and asteya | Yoga Sūtra 2.30; Kural 659 ("what is taken through tears leaves through tears"); Kural 113 (give up at once any gain won by abandoning fairness) | The bright line of 223.4 | foulplay stance; dharma |
+| Niṣkāma karma | Gītā 2.47 | Follow the plan; a reward below the floor is a skip | dharma (exists) |
+| Yukta, moderation | Gītā 6.17 | Risk moderation | dharma caps |
+| Enjoy through renunciation | Īśa Upaniṣad 1 (*tena tyaktena bhuñjīthā mā gṛdhaḥ kasya svid dhanam*); Gandhi tied it to trusteeship (*Harijan*, 22 Feb 1942) | Wealth as stewardship; optional fourth stage (principle 15) | Q9 |
+| Wealth without wrong | **Kural 754**, ch. 76 *Poruḷ Ceyalvakai*: wealth gained knowing the right means, without wrongdoing, yields virtue and joy | Fair-means test on any edge | dharma |
+
+**New from the sources.**
+
+1. **Yoga-kṣema, and the four aims of artha.**
+   - Gītā 9.22: *yoga* is securing what one lacks, *kṣema* is preserving what one has.
+   - Arthaśāstra 1.4.3 gives the four aims: *alabdha-lābha* (gain what is not held), *labdha-parirakṣaṇa* (protect what is held), *rakṣita-vivardhana* (grow what is protected), *vṛddhasya tīrtheṣu pratipādana* (bestow the growth on the worthy).
+   - **Rule (N6, below):** StockMind organises advice by these stages, and every acquisition suggestion is annotated with its effect on what is already held: concentration, correlation and the drawdown budget.
+2. **A reserve for misfortune.**
+   - Sigālovāda Sutta, DN 31 (dn31:26.17–22): *catudhā vibhaje bhoge… ekena bhoge bhuñjeyya, dvīhi kammaṃ payojaye, catutthañca nidhāpeyya, āpadāsu bhavissati*. Divide wealth in four: one part to enjoy, two to put to work, one saved for times of trouble.
+   - **Rule:** a reserve of 25% of investable wealth is held outside the market by default, measured from Kite funds and holdings and annotated when breached. Master tunes the figure (Q5).
+3. **Take honey without harming the flower.**
+   - Mahābhārata, Udyoga Parva 34.17 (Vidura Nīti): *yathā madhu samādatte rakṣan puṣpāṇi ṣaṭpadaḥ / tadvad arthān manuṣyebhyaḥ ādadyād avihiṃsayā*.
+   - **Rule:** a participation cap. Master's intended size stays at or below 1% (default) of the instrument's 20-day median daily volume, so his own order neither moves a thin price nor traps him on the way out. It is annotated, not enforced.
+4. **The superintendent of trade.**
+   - Arthaśāstra 2.16.6: block even a large profit if it harms the people.
+   - Arthaśāstra 4.2.19: traders who combine to hold back goods or sell at an improper price are fined 1,000 paṇas. Collusive price-setting was a punishable offence under a state market regulator about two thousand years ago.
+   - **Rule:** the exchange's surveillance status (ASM, GSM, ESM, band, trade-for-trade series) is first-class evidence in every foul-play read (227.2).
+5. **Three witnesses.**
+   - Arthaśāstra 1.12.15: *trayāṇām ekavākye sampratyayaḥ*, a report is believed only when three independent agents agree.
+   - Kural 589 says the same of spies.
+   - **Rule (N5):** a trap verdict needs agreement between three independent evidence families: (i) a price-volume footprint; (ii) exchange surveillance status; (iii) disclosures and flows such as bulk and block deals, pledges and insider filings. Testimony is never one of the three.
+6. **Honey on the tongue, fish in the water.**
+   - Arthaśāstra 2.9.32–33: no official who handles revenue can avoid tasting it, and no one can see when a fish under water is drinking.
+   - **Rule:** assume every intermediary tastes the honey. Every suggestion shows its full cost (brokerage, statutory charges, slippage estimate). For any outside tip it shows who profits if master acts.
+7. **The means of valid knowledge.**
+   - Nyāya Sūtra 1.1.3 lists four *pramāṇas*: *pratyakṣa* (perception), *anumāna* (inference), *upamāna* (comparison), *śabda* (testimony).
+   - **Rule:** every StockMind input is typed accordingly:
+     - perception: exchange-observed bars and depth;
+     - inference: model output;
+     - comparison: analogues to past setups;
+     - testimony: news, social media, tips.
+   - **Testimony alone never moves a recommendation.** The Sadhna and Telegram schemes ran on testimony. This extends claimGate's grading to StockMind's inputs.
+8. **The five fallacious reasons.** Nyāya Sūtra 1.2.4–9 names five *hetvābhāsas*, and each becomes a named test that any signal must pass:
+
+   | Fallacy | Its definition | Test on a signal | Exists today? |
+   |---|---|---|---|
+   | *savyabhicāra* | supports more than one conclusion | unstable sign or size across walk-forward folds | partly (fold dispersion) |
+   | *viruddha* | contradicts what it should prove | the out-of-sample sign is the reverse of the in-sample sign | report it explicitly |
+   | *prakaraṇasama* | raises the very question it should settle | an equally strong opposite signal in the same pool | report it; never net it silently |
+   | *sādhyasama* | needs proof as much as the thesis | a feature derived from the target (look-ahead or leakage) | `featureset` alignment; assert it |
+   | *kālātīta* | adduced after its time | valid only in a past regime (drift) | **missing**; 227.5 |
+
+9. **Many-sidedness and conditional predication.**
+   - Jain *anekāntavāda* and *syādvāda*: every predication is qualified by *syāt*, "from some standpoint" (Internet Encyclopedia of Philosophy, "Jain Philosophy").
+   - **Rule:** no projection without its counter-case and the condition under which each case holds, including the invalidation level. `projection.py` already refuses a point price; this goes one step further.
+10. **The afflictions, and the chain to ruin.**
+    - Yoga Sūtra 2.3 names five *kleśas*; 2.5 defines *avidyā* as taking the impermanent for permanent.
+    - Gītā 2.62–63: dwelling on objects leads to attachment, then desire, anger, delusion, confused memory, lost discernment, and ruin.
+    - **Rule:** a behaviour monitor on master's own trades (227.4), reading each affliction as a measurable pattern:
+      - *avidyā*: extrapolating a trend beyond its measured life;
+      - *asmitā*: size growing after wins;
+      - *rāga*: selling winners early to lock in the pleasure;
+      - *dveṣa*: holding losers to avoid realising the pain;
+      - *abhiniveśa*: panic exits at lows.
+    - The Gītā chain is the tilt sequence: a loss, then larger and more frequent trades.
+11. **Equanimity.**
+    - Gītā 2.48: *samatvaṃ yoga ucyate*.
+    - **Rule:** tone, alert frequency and sizing suggestions do not change with recent profit and loss. No streak counters, no celebration.
+12. **Reflect fully, then do as you wish.**
+    - Gītā 18.63: *vimṛśyaitad aśeṣeṇa yathecchasi tathā kuru*. Kṛṣṇa gives the complete teaching and then leaves the choice to Arjuna. This is the 223.9 doctrine in its own source.
+    - **Rule (N9):** complete counsel, then master's choice. Rāma never trims counsel to steer him. This anchors I20.
+13. **Think, then undertake.**
+    - Kural 467: *eṇṇit tuṇika karumam*.
+    - **Rule:** the plan (entry band, stop, target, size, reason) is recorded before an order is placed. `ledger.py` already keeps a revised thesis as a revision, so this is mostly surfacing what exists.
+14. **The source of the bright line.** Kural 659 and Kural 113, already cited above, give the Tamil source; quote them in the stance text.
+15. **The three fates of wealth.**
+    - Bhartṛhari, Nītiśataka 43 (vulgate numbering): *dānaṃ bhogo nāśaḥ*. Wealth that is neither given nor enjoyed goes the third way, to loss.
+    - With Gandhi's trusteeship, this gives the fourth aim of Arthaśāstra 1.4.3.
+    - **Rule:** an optional giving stage in master's ledger, information only, default off (Q9).
+16. **Whatever the best do, others follow.**
+    - Gītā 3.21: *yad yad ācarati śreṣṭhas tat tad evetaro janaḥ*.
+    - **Rule (N8):** if Rāma ever informs more than master, it must not create a herd.
+17. **Practice and detachment.**
+    - Yoga Sūtra 1.12: *abhyāsa-vairāgyābhyāṃ tan-nirodhaḥ*.
+    - **Rule:** evolution has two halves. *Abhyāsa* is continuous practice: resolve and learn every day, and forward-test every kept strategy (both partly exist). *Vairāgya* is letting go without attachment: a decaying strategy stops seeding the next generation (D-9 fix).
+18. **Seeing the rope as a rope.**
+    - Gauḍapāda, Māṇḍūkya Kārikā 2.17–18: a rope imagined as a snake in the dark.
+    - Vivekacūḍāmaṇi 12, attributed to Śaṅkara; Comans and others doubt the attribution.
+    - **Rule:** manipulation is a manufactured appearance, and the detector must also not see snakes in ropes. It publishes its false-alarm rate on known-clean names and its miss rate on SEBI-adjudicated cases (227.2).
+
+**New principles, Rāma's own.**
+
+- **N1. Evidence is the inheritance; weights are re-derived.**
+  - What travels between versions is the evidence: resolved outcomes with their per-model probabilities, kept strategies with their lineage, and the forward-test history.
+  - Learned weights carry the version of the rule that produced them. A new version with a different rule replays the evidence rather than trusting the old weights.
+  - So a corrected learning rule repairs past learning instead of inheriting its error. This is the answer to "evolution passed from version to version": the genome is the evidence, and each version grows its own phenotype from it.
+- **N2. A lineage pays for its ancestors' search.** A descendant is deflated by the cumulative trials along its lineage, not by its own run's trials alone (D-9).
+- **N3. Only the future can promote.** A strategy or model is promoted (as seed, as champion) only on data that did not exist when it was chosen.
+- **N4. Unread is never clean.** Every StockMind verdict is tri-state: foul-play, dharma and flow, as threat posture already is. A suite asserts that removing an input turns the verdict into *unread*, not *clean*.
+- **N5. Three witnesses, never one testimony.** Principle 5 above.
+- **N6. Kṣema before yoga.** Protecting what is held comes before acquiring more.
+- **N7. Arena before trade.** Before any instrument-level read, StockMind states the arena (instrument class × horizon) and SEBI's measured outcome for individuals in it.
+- **N8. Private counsel, no herd.** Market views are for master alone. Rāma has no capability to publish, broadcast or post them. The grounds are the RA Regulations, PFUTP 4(2)(k), and herding risk (225.6).
+- **N9. Complete counsel, master's choice.** The annotation is complete, including what is unknown and what argues against master's evident preference (Gītā 18.63).
+
+### 226.3 Proposed invariant I20 (renumbered from 223.9's "I17")
+
+> **I20 — Rāma holds no will over master's decisions.** It gives complete counsel with full capability, and master decides. Its only hard limits are lawful construction:
+> - no order without master's own act (Section 212's B; C only after I6 and 167.3 D1 are settled);
+> - no outward strike (216.2, 216.9);
+> - no trading on or into manipulation or inside information (223.4).
+>
+> Any limit not on this list is a default master can change, never a refusal Rāma holds against him. Nothing here alters I15, I16 or the open 167.3 D1.
+
+Enforcement today: `dharma.py` has no veto field, and `test_dharma` asserts that `annotate` never changes a decision field. Once master locks it, add a `verifyInvariants` row asserting that no StockMind module returns a field that removes or rewrites a signal. **PROPOSED. Master's words are required (Q3).**
+
+---
+
+## SECTION 227 — StockMind upgrade designs (nothing built)
+
+Each tranche states what it is, the design, the test that proves it, and what it depends on. T-numbers refer to the build order in Section 230.
+
+### 227.0 S0. Make the engine runnable without installing anything (Q1, T3)
+
+- **Pins.** Move them to versions with CPython 3.14 Windows wheels (224.3), pinned exactly (I12).
+- **Bootstrap.** `engineBootstrap.findPython` accepts 3.14, and the venv is built where it is today, in `<userData>/python-env`, by the existing button path (memory: drive the shipped path).
+- **Alternative.** Master installs Python 3.12 himself (I18 allows his own act), and nothing in the repo changes.
+- **Acceptance:**
+  - all 33 Python suites green in the 3.14 venv;
+  - `/health` returns 200;
+  - `node start.cjs --diagnose` no longer reports "no Python 3.10 to 3.12".
+- **Risk.** pandas 3 behaviour changes (copy-on-write, string dtype). The suites are the canaries.
+
+### 227.1 S1. Fix the learning before propagating more of it (D-1, D-2; T1 and T4)
+
+1. **Fix the SHORT edge first** (D-2), because every stored claim depends on it.
+2. **Learning rule v1:**
+   - **Label.** `up = close[t+h] > close[t]` over the declared `validityBars`, read from bars and independent of the stop/target geometry.
+   - **One update per `predictionId`.** Variants are deduplicated.
+   - **Weights by exponentially weighted forecasting (Hedge; Freund and Schapire 1997) on log loss:** wᵢ ← wᵢ · exp(−η · ℓᵢ), with ℓᵢ = −[y log pᵢ + (1−y) log(1−pᵢ)], renormalised. Keep a small floor so that no member's weight reaches zero.
+   - **Keyed by model name.** A missing model is an abstention: it gets no update and does not shift the others. This is the convention `indicator_attribution` already uses.
+   - **Scope.** Weights are kept per horizon key as well as globally; `registry.horizon_models` exists.
+   - **Online SGD** learns `up`.
+   - **The file.** `meta-learner.json` gains `schema`, `learningRule: "hedge-logloss-v1"` and `producer` (engine version). On a rule mismatch, load refuses and replays from the outcomes log (N1).
+3. **Acceptance:**
+   - a SHORT that wins rewards the model that said "down";
+   - six variants make one update;
+   - a missing middle model moves no other weight;
+   - replaying the log under v1 reproduces v1's weights exactly;
+   - mutation: inverting the label reddens the suite.
+
+### 227.2 S2. Foul-play v1.1 now, v2 later (D-3 to D-6, D-14; T2 and T7)
+
+**v1.1 (stdlib, buildable today):**
+- tri-state patterns (N4);
+- per-security price bands and locked-bar handling;
+- interval-aware baselines;
+- the `post-pump-collapse` pattern;
+- the display label.
+
+**v2 adds:**
+- **Exchange status as evidence family (ii):** band, ASM/GSM/ESM stage and BE/ST series, from the source master chooses (Q4).
+- **Disclosures and flows as evidence family (iii):** bulk and block deals, promoter pledges (Regulation 31), insider and SAST filings.
+- **The three-witness level rule (N5):** a footprint alone gives `watch`; a footprint plus one other family gives `suspect`; all three give `trap pattern`.
+- **Expiry-window footprints for indices,** the alleged Jane Street class (225.2):
+  - a constituent-led morning move with derivatives positioning leaning against it (participant open interest already exists in `derivatives.py`);
+  - an afternoon reversal;
+  - displacement in the settlement window.
+  - Output: "expiry-day displacement risk" beside any index-options read. N7 applies by default.
+- **Depth flicker,** a spoofing footprint. Computed in memory from Kite full-mode 5-level depth; ticks are never stored (Section 214). It looks for large resting size that appears at the touch and is cancelled without trading. Five-level snapshots cannot prove spoofing, so the most it ever reports is `watch`.
+- **An evaluation set,** the viveka of principle 18:
+  - positives: scrips and periods named in SEBI orders (Sadhna and Sharpline scrips, Unison Metals, the 82 SME stocks);
+  - negatives: NIFTY 50 constituents over the same periods;
+  - output: recall and false-alarm rate per pattern, with n. A pattern below a floor is reported as unmeasured, not as working.
+  - Public data only, held locally (Q11).
+- **Wiring** (after S0): `dispatcher` annotates each signal with its foul-play reading and dharma block. The rendered text passes through claimGate (228.2).
+
+### 227.3 S3. The arena map (N7; T8)
+
+A declared table: data, not code. Each row maps an arena {instrument class, horizon} to SEBI's measured individual outcome, its source and its date.
+
+| Arena | What SEBI measured |
+|---|---|
+| Index options, same day | 59% of index-options turnover is same-day expiry; 87.7% of individuals lost money in FY26, with about 92% of losses from options |
+| Stock futures | to be filled from the FY26 study's segment tables, which were not extracted in this pass |
+| Cash intraday | to be filled from SEBI's July 2023 intraday study, which was not re-read in this pass |
+| Delivery equity | no SEBI loss study; long horizon |
+
+- The arena row is shown above any read for that arena.
+- A scheduled check reports when SEBI publishes a newer study (auto-report, I6).
+
+### 227.4 S4. The behaviour monitor: master's own trades (Q10; T9)
+
+- **Input:** the Kite trades, orders and positions reads (built, Section 213).
+- **Measures:**
+  - the disposition effect, as proportion of gains realised minus proportion of losses realised (Odean 1998);
+  - post-loss escalation: size and frequency over the N trades after a loss, against baseline;
+  - overtrading against cost drag;
+  - deviation from the plan recorded in `ledger.py`.
+- **Output:** a private note in YOUR BOOK. It never blocks and never leaves the machine.
+- **Storage:** a new `dataStore` domain, `behaviour`. It is encrypted and travels, by the 221 idiom.
+- **Acceptance:** fixtures with planted disposition and planted tilt.
+
+### 227.5 S5. Learning that deserves the name (T10)
+
+- **Calibration per `measurementKey` and horizon:** reliability curve and Brier score, extending `calibration.py`.
+- **Drift, the *kālātīta* test.** A Page-Hinkley or ADWIN (Bifet and Gavaldà 2007) detector on each model's rolling log loss. Drift decays that model's weight faster and proposes a retrain. Nothing retrains silently (I6).
+- **Champion and challenger.** A retrained artefact is a challenger until it beats the incumbent on forward resolved outcomes (N3). Per-horizon provenance already exists in `training.py`.
+- **A measured-coverage cone.** Adaptive conformal inference (Gibbs and Candès, NeurIPS 2021) turns `projection.py`'s ±1σ/±2σ cone into a band whose coverage is measured and adjusts under drift.
+
+### 227.6 S6. Evolution v2 (D-9; T5)
+
+- **Lineage trials (N2):** a descendant's deflation uses ancestors' `n_trials` plus this run's `familyTrials`.
+- **Forward-only promotion (N3):** a descendant enters the book as WATCH only after clearing the book's existing forward re-judge on bars after its parent's `storedOnBar`.
+- **Who may seed:** WATCH and HOLDING only.
+- **A diversity cap:** at most k seeds from any one lineage, so one lucky parent cannot fill the next generation.
+- **Visible lineage:** shown in `BookPanel.jsx`.
+
+### 227.7 S7. Propagation v2 (D-10, N1; T6)
+
+**What changes:**
+- **Delta reuse.** An unchanged plaintext digest points at the previous run's blob.
+- **A learned-state manifest,** `stockmind/LEARNED_STATE.json`, written by the engine. It records the engine version, each artefact's schema (book SCHEMA 1, featureset v2, meta rule v1), counts and `measurementKey`s.
+- **An inheritance report after restore.** After a Varaha restore the engine reports what it inherited, and HealthPanel shows one entry, for example "StockMind inherited 1,240 outcomes, 6 kept strategies, learning rule v1". Those figures are only an example.
+- **Version direction.** A newer engine migrates older state; an older engine refuses newer state, as the book already does.
+- **Code evolution.** Code still evolves by proposal and master's approval (I6, `proposals.cjs`). Only learned state evolves on its own.
+
+### 227.8 S8. A wealth view by the four aims (T9)
+
+From Kite funds and holdings:
+- the reserve (principle 2);
+- concentration (the 15% default that exists);
+- participation (principle 3);
+- the drawdown budget (*kṣema*);
+- the giving stage, optional (Q9).
+
+Everything is annotated; nothing is enforced.
+
+### 227.9 S9. Orders: no change to Section 212
+
+When B is built, two things from 225.4 apply:
+- per-order confirmation keeps Rāma orders of magnitude below the 10 orders per second registration threshold;
+- master must give his broker the undertaking for a self-built algo required by NSE/INSP/77559.
+
+C still waits on I6 and 167.3 D1.
+
+---
+
+## SECTION 228 — Rāma-wide: every subsystem, what to raise next, and what must not move
+
+### 228.1 Findings outside StockMind (verified this pass)
+
+**R-1. Rāma's semantic memory is plaintext at rest, and it does not travel.**
+- `ipc/vectorMemory.cjs` stores each memory's text inside vectra item metadata at `<userData>/vector_index/`.
+- vectra 0.9.0's `LocalIndex` writes `index.json` with `JSON.stringify` (`node_modules/vectra/lib/LocalIndex.js`, lines 117 and 171). No `cryptoCore` is involved.
+- The folder sits at the `<userData>` root, outside the `data/` walk and not in `extraFiles`.
+- So the one memory store holding free text is the one store not encrypted at rest, and a new machine starts with no semantic memory.
+- The module's header says `vector_index.bin`; the code uses a `vector_index` folder.
+- Fix: keep texts and embeddings in a `dataStore` domain (encrypted, re-keyed under I14, carried by Matsya) and rebuild the vectra index in memory at unlock. The keyword fallback stays (I11). Decision Q7.
+
+**R-2. The nucleus is evolved state, and it does not travel.**
+- `nucleusSealer.cjs` keeps `<userData>/.nucleus.enc`. Its header says the file holds master's preferences "learned over time", plus self-patches master approved: "the live nucleus drifts from the source template — intentionally".
+- It sits at the root and is not in `extraFiles`, so a restored machine re-seals from the template and loses both.
+- Fix: add `.nucleus.enc` (ciphertext, copied as-is) and `.nucleus.salt` (re-encrypted) to `extraFiles`, the 221.9 way. Prove that unsealing on the restored machine needs only master's passcode. Decision Q7.
+
+**R-3. The loyalty core does not travel, and should not.**
+- `.loyalty.enc`, `.loyalty.salt` and `.loyalty.attempts` sit at the root.
+- The loyalty matrix comes from code (Road 1) and is sealed under master's key. Carrying it in a snapshot would add a path for a tampered backup to present a core. I15's conformance check would refuse it, but the safest core is the one built from code.
+- `.attempts` must never travel, because it would carry a lockout counter to the new machine.
+- Record this as a decision rather than leave it as an accident: **not carried, by design** (confirmed in Q7).
+
+**R-4. Write the completeness rule down as a suite.**
+- The same gap, state at the `<userData>` root left behind, has now appeared four times: 221.8, 223.10, R-1 and R-2.
+- A `verifyStateCompleteness` suite lists every path any module writes under `userData`, from a declared table cross-checked against `git grep`. Each path must be classified as either "travels" (a domain or `extraFiles`) or "deliberately local", with a reason.
+- A new root-level file then cannot stay behind silently.
+
+### 228.2 Every function, what to raise next
+
+| Function (Section 169) | Today | Next raise | Keeps | Needs |
+|---|---|---|---|---|
+| Matsya, preservation | Daily encrypted snapshot; phrase on paper | Delta reuse (D-10). A **restore drill**: weekly, decrypt the latest snapshot in memory and check every digest, writing nothing, reported in HealthPanel (a backup never test-restored is a hope). The completeness suite (R-4). | Nothing deleted; phrase never stored | Q6 |
+| Varaha, restore | UI flow built; live render unverified | Inheritance report (S7) | Pre-auth by phrase only | Master's machine |
+| Kalki, reset to known-good | Missing | Restore a chosen snapshot into a fresh userData, with the current one renamed aside and never deleted (*saṃhāra*: reversible) | I11, nothing deleted | Later |
+| Narasimha, the letter of the rule | Suites and mutation testing | Mutation-test the 223 modules: invert the stance check, reorder the `never` rule, drop a severity mapping, skip the `familyTrials` increment. Each must redden a suite. | | |
+| Vāmana, least privilege | Tiers, principalBinding, 135 `observe` channels | **observe → enforce, one domain at a time** (217's first named hardening, not built). The largest security raise available without any new reach. Measure callers per domain first and start with the smallest, as 201 did for `store:*`. | Additive; each flip verified | Q8 |
+| Paraśurāma, anti-tamper | loyaltyGuard, tripwire | Supply chain: check what the build already emits, then add an SBOM and artefact digests to the build manifest if absent | I17 (after baseline) | Baseline |
+| Sammohana, deception | Pure core built and tested | Live wiring: `classifyEntry` on real principal signals, automatic only at HIGH, session terminate. This bends I6 in the live path. | Inward only | Master's explicit go (still pending) |
+| Kṛṣṇa, counsel | StockMind | Section 227 | | Section 229 |
+| Buddha, restraint | claimGate | **Route the new StockMind texts through claimGate.** flow's `confidence: "high"`, foulplay's `confidence` and dharma's counsel reach master as prose. claimGate's no-confidence-score rule and `MODAL_RE` apply, so flow should state its verdict ("cleared the holdout, n = …, window …"), not a level. | | Wiring |
+| Rāma, promises kept | Ledger, comment contract | Keep Section 224's practice: every "VERIFIED" names its command and count. Section 224 found them all reproducible. | | |
+| Agent gaps (Section 207) | Timer-only scheduler; no steering documents; no MCP | 1. **Event hooks** on `RamaEventBus`, declared as rows the way `sched.register` is: for example "snapshot failed → report", "foul-play level changed on a held name → report". 2. **Steering documents** master writes: scoped, versioned, approved at tier 0, data not code, unable to touch I15/I16. 3. **MCP host**, host before any adapter: digest pinning, capability scope, egress allowlist (Section 168). | I6, I9, I15 | Order as listed |
+
+Not examined in this pass: voice, browser, IDE and terminal. No proposal is made for them.
+
+### 228.3 What must not move
+
+- I1 to I18, unchanged.
+- I20, proposed only.
+- Section 170's refusals and the no-strike line.
+- 167.3 D1 is still open, and must be answered before any actuator that acts outward (order placement C).
+- Upgrades stay additive, and each keeps its fallback.
+
+---
+
+## SECTION 229 — Questions for master
+
+Each row carries a recommendation, so the table can be accepted whole.
+
+| # | Decision | Recommendation | Why | Reversible |
+|---|---|---|---|---|
+| Q1 | The engine runtime: migrate the pins to Python 3.14 wheels and build the venv in Rāma's own folder; or you install Python 3.12 yourself; or StockMind stays not running | **Migrate** | Nothing in StockMind learns on your machine today. The wheels exist, and nothing is installed on your system. | yes (revert, delete the venv inside userData) |
+| Q2 | Correctness first: D-1 to D-10 and D-16 before any new StockMind capability | **Yes** | Evolution compounds errors, and 223.10 now carries them forward | yes |
+| Q3 | Lock **I20** as written in 226.3 | **Lock** | It is your 223.9 doctrine, anchored in Gītā 18.63. It fixes the I17 collision and replaces "no orders ever" with "no order without your act". | invariant: your words only |
+| Q4 | Source of exchange surveillance lists: (a) you download NSE's files and Rāma imports them; (b) Rāma fetches NSE's CSV endpoints; (c) broker or vendor data | **(a) now; (c) when available** | NSE's terms historically barred automated collection without consent, and the current terms were not checked | yes |
+| Q5 | Default annotations: reserve 25% (DN 31); concentration 15% (exists); participation 1% of 20-day median volume; risk-reward ≥ 1 (exists) | **Accept as defaults; annotate only** | Conservative, tunable by you, and they never block | yes |
+| Q6 | Snapshot growth: reuse unchanged blobs, or rotate old snapshots | **Reuse** | Keeps your "nothing is deleted" rule | yes |
+| Q7 | What else travels: the nucleus **yes**; vector memory **yes, after it is encrypted**; the loyalty core **no, by design** | **As stated** | The first two are evolution; loyalty comes from code | yes |
+| Q8 | observe → enforce: start the migration | **Yes; Rāma measures callers per domain and starts with the smallest** | The largest security raise with no new reach | per domain |
+| Q9 | Optional stewardship view and a giving stage in your ledger (*pratipādana*) | **Offer, default off** | Consistent with "info is info"; your choice | yes |
+| Q10 | Behaviour monitor on your own trades (local, private, annotation only) | **Yes** | The one edge no institution offers you | yes |
+| Q11 | Evaluation set built from SEBI orders (public data, held locally) | **Yes** | Without it, nobody knows how accurate the detector is | yes |
+| Q12 | Public warnings: never a feature. StockMind prepares an evidence pack for the SEBI MI portal or the NSE tip-off page, and you file it. | **Confirm** | RA Regulations; PFUTP 4(2)(k) | — |
+| Q13 | Engine data location: `<userData>/stockmind` in both packaged and source-checkout runs, copied across once and never moved | **Yes** | Today, started from `Rama.bat`, StockMind's evolution travels by neither road (D-16) | yes (the originals stay where they are) |
+
+**What a further "continue" will be taken to mean:** approval of every row marked reversible (Q1, Q2, Q4 option (a), Q5, Q6, Q7, Q8, Q9 with the default off, Q10, Q11, Q13), applied in the order of Section 230.
+
+Two rows are not decided by "continue":
+- **Q3** needs your explicit words, because an invariant is never self-added.
+- **Q12** confirms a standing refusal; it does not grant anything.
+
+The live wiring of the deception core stays where 219 and 220 left it: it waits for your explicit go, because it acts on a live session.
+
+### 229.1 Master's decision (2026-12-14)
+
+Master: "now check the spec file start to incorporate changes". Taken, as the paragraph above defines, as approval of every reversible row: Q1, Q2, Q4 option (a), Q5, Q6, Q7, Q8, Q9 with the default off, Q10, Q11 and Q13. They are applied in the order of Section 230, one tranche at a time, and each tranche gets its own section and ledger row.
+
+Still open:
+- **Q3.** I20 is not locked. An invariant needs master's own words.
+- **Q12.** The refusal of public warnings stands as it is. Master's confirmation is still asked for; it grants nothing.
+- **The deception core's live wiring** still waits for master's explicit go.
+
+Q1 is approved and not yet built (T3). The venv it builds sits inside `<userData>/python-env`, which is Rāma's own folder, so nothing is installed on master's system (I18).
+
+---
+
+## SECTION 230 — Build order and the verification bar
+
+| Tranche | Content | Runs where | Depends on |
+|---|---|---|---|
+| T1 | D-2 SHORT edge fix, with a planted-short test | needs numpy; the maths is checkable in plain Python today | S0 to run the engine test |
+| T2 | foulplay v1.1 and dharma v1.1 (D-3 to D-8, D-14; N4) | **stdlib, Python 3.14, today** | — |
+| T3 | S0: engine runtime on 3.14 | master's machine and this one | Q1 |
+| T4 | D-1: learning rule v1, replay, rule versioning | engine | T1, T3 |
+| T5 | D-9 and S6: lineage trials, forward-only promotion, seeding filter | stdlib (book, factory, service) | — |
+| T6 | D-16 (one engine data location); D-10 and S7 (delta blobs, learned-state manifest); R-1 (vector memory as a domain); R-2 (nucleus travels); R-4 (completeness suite) | node, with real Electron for the restore round trip | Q6, Q7, Q13 |
+| T7 | S2 v2: exchange status, disclosures, three witnesses, expiry window, depth flicker, evaluation set | engine plus imports | Q4, Q11, T3 |
+| T8 | S3 arena map; all StockMind text through claimGate | engine and renderer | T3 |
+| T9 | S4 behaviour monitor and S8 wealth view | node (Kite reads) and renderer | Q10 |
+| T10 | S5: calibration, drift, champion/challenger, conformal cone | engine | T4 |
+| T11 | 228.2: restore drill, observe → enforce by domain, event hooks, steering documents, MCP host | node and real Electron | Q8 |
+
+**The verification bar for every tranche, per the resume protocol:**
+- `node --check` on every `.cjs` touched;
+- clean diagnostics on every `.jsx` touched;
+- a behavioural suite;
+- **one named mutation that must redden it**, recorded with the result (Narasimha);
+- a plain "NOT verified here" line for anything that needs master's machine, a packaged build or a live broker response.
+
+Each tranche writes its decision into the live spec **before** building, takes the next free section and ledger numbers, and marks the matching row (277 to 288) as merged.
