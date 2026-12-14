@@ -496,7 +496,7 @@ export default function Evolution() {
               <div className="section-label" style={{ marginBottom: 6 }}>REPO PATH FOR APPLYING</div>
               <div style={{ display: 'flex', gap: 8 }}>
                 <input className="input" value={repoPath} onChange={e => setRepoPath(e.target.value)}
-                  placeholder="c:\CodeBase\Velvet_UI\Velvet\Rama_AGI" style={{ flex: 1, fontSize: FS.chrome, lineHeight: LH.chrome }} />
+                  placeholder="c:\CodeBase\Portfolio\Rama_AGI" style={{ flex: 1, fontSize: FS.chrome, lineHeight: LH.chrome }} />
                 {isElectron && (
                   <button className="btn btn-sm" onClick={async () => {
                     const res = await window.rama.fs.selectPath({ directory: true });
