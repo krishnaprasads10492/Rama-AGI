@@ -1276,6 +1276,23 @@ function resolveRenderer(viteResult) {
 }
 
 /**
+ * The engine feed (spec Section 236): in the background, at most once a day and two minutes after the
+ * window opens, the engine's own suites run with the engine's own interpreter and a shape-only report is
+ * sent to the build-logs branch. Detached and unref'd, so it never holds the launcher open, and it installs
+ * nothing (I18). RAMA_ENGINE_FEED=off stops it; --no-feed skips it for one launch.
+ */
+function startEngineFeed() {
+  if (has('--no-feed')) return;
+  const script = path.join(ROOT, 'scripts', 'engineFeed.cjs');
+  if (!fs.existsSync(script)) return;
+  try {
+    spawn(process.execPath, [script, '--auto'], { cwd: ROOT, detached: true, stdio: 'ignore', windowsHide: true, shell: false }).unref();
+  } catch (e) {
+    warn(`Engine feed not started: ${e.message}`);
+  }
+}
+
+/**
  * @param {'vite'|'build'|'none'} uiMode which renderer the shell should load
  */
 function startElectron(uiMode = 'vite') {
@@ -1754,6 +1771,7 @@ async function main() {
   if (!noElectron) {
     stage(5, 'SHELL — desktop window');
     shell = startElectron(uiMode);
+    startEngineFeed();
   } else {
     stage(5, 'SHELL — skipped (--no-electron)');
     info(`Open the UI in a browser: http://localhost:${uiPort}`);
