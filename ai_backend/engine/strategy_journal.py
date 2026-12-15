@@ -34,7 +34,7 @@ except Exception:                       # pragma: no cover
 
 FILE = "journal.jsonl"
 KINDS = ("created", "descended", "re-measured", "forward-test", "upgraded", "declined",
-         "retired", "restored", "removed", "replaced", "replaces")
+         "retired", "restored", "removed", "replaced", "replaces", "health-changed")
 BY = ("rule", "master")
 # Status order for upgraded/declined: a move up this list is an upgrade, down it a decline.
 STATUS_ORDER = ("decaying", "watch", "holding")
@@ -255,6 +255,18 @@ def on_forward(root: str, entry: dict, prior_status: Optional[str], prior_trades
                           reason=_reason("rule", why, nums),
                           changes=[{"field": "status", "from": prior_status, "to": st["status"]}]))
     return out
+
+
+def on_health(root: str, entry: dict, before: Optional[dict], after: dict) -> Optional[dict]:
+    """A change of health status (Section 235.4), with the vitals that are not ok and why."""
+    was = (before or {}).get("status")
+    if was == after.get("status"):
+        return None
+    flagged = [v for v in after.get("vitals") or [] if v.get("verdict") in ("sick", "watch")]
+    text = "; ".join(f"{v['label']}: {v['why']}" for v in flagged) or "every vital read is within its normal"
+    return append(root, entry, "health-changed", summary=f"health {was or 'unread'} -> {after.get('status')}",
+                  reason=_reason("rule", text, {v["id"]: v.get("now") for v in flagged}),
+                  changes=[{"field": "health", "from": was, "to": after.get("status")}])
 
 
 def on_master_act(root: str, entry: dict, kind: str, text: str, changes: Optional[list] = None,

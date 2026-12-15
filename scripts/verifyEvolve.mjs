@@ -137,6 +137,42 @@ check('two parents are counted, and a lower bound says "at least"',
 check('junk lineage falls back to the legacy sentence, never to a blank or "undefined"',
   [M.bookEntryView(entry({ lineage: 'x' }), null).lineage, M.bookEntryView(entry({ lineage: { trials: 5 } }), null).lineage, M.lineageText(null)]
     .every((s) => s.startsWith('Kept before lineage was recorded') && !/undefined|NaN|null/.test(s)));
+console.log('\n--- a kept strategy shows its health and its journal (Sections 234.5, 235.4) ---');
+const sickHealth = { status: 'sick', proposal: 'Rama proposes retiring it, or evolving again for a descendant. Both are your decision.',
+  vitals: [{ id: 'edge', label: 'edge after costs', verdict: 'sick', why: 'does not pay after costs on newer bars: -1.73% a trade' },
+    { id: 'sample', label: 'forward sample', verdict: 'ok', why: '18 forward trades' },
+    { id: 'activity', label: 'trading activity', verdict: 'watch', why: 'made 2 trades in 250 bars where its backtest rate gives at least 20' }] };
+const hv = M.bookEntryView(entry({ health: sickHealth }), null).health;
+check('a sick strategy shows SICK in the bad tone', hv.label === 'SICK' && hv.tone === 'bad');
+check('only the vitals that are not ok are listed, each with its number',
+  hv.lines.length === 2 && hv.lines[0] === 'edge after costs (sick): does not pay after costs on newer bars: -1.73% a trade'
+  && hv.lines[1].startsWith('trading activity (watch): made 2 trades'), JSON.stringify(hv.lines));
+check('the proposal is shown as given', /your decision/.test(hv.proposal));
+check('no health, junk health or an unknown status reads NOT YET MEASURED, never healthy',
+  [M.healthView(null), M.healthView('x'), M.healthView({ status: 'thriving' }), M.bookEntryView(entry(), null).health]
+    .every((h) => h.label === 'NOT YET MEASURED' && h.tone === 'muted' && h.lines.length === 0 && h.proposal === null));
+check('a healthy strategy lists no vitals and proposes nothing',
+  (() => { const h = M.healthView({ status: 'healthy', vitals: [{ id: 'edge', label: 'edge', verdict: 'ok', why: 'pays' }], proposal: null }); return h.label === 'HEALTHY' && h.lines.length === 0 && h.proposal === null; })());
+const jl = M.journalLines([
+  { at: '2026-12-14T10:00:00+00:00', kind: 'declined', summary: 'watch -> decaying', reason: { by: 'rule', text: 'forward record does not pay after costs' } },
+  { at: '2026-12-13T09:00:00+00:00', kind: 'retired', summary: 'retired', reason: { by: 'master', text: 'the trend changed' } },
+  { at: '2026-12-12T09:00:00+00:00', kind: 'vanished', summary: 'x', reason: { by: 'rule', text: 'y' } },
+  { at: 7, kind: 'created', reason: null }]);
+check('each journal line reads date, what, who and why',
+  jl[0] === '2026-12-14 · declined · watch -> decaying · rule: forward record does not pay after costs'
+  && jl[1] === '2026-12-13 · retired · retired · you: the trend changed', JSON.stringify(jl));
+check('an unknown kind is dropped, and a missing date or reason is said, never "undefined"',
+  jl.length === 3 && jl[2] === '— · kept · rule: no reason recorded' && !jl.some((l) => /undefined|null|NaN/.test(l)), JSON.stringify(jl));
+check('a strategy with no journal events shows none', M.bookEntryView(entry(), null).journal.length === 0);
+check('no buy, sell or order words in any health or journal line',
+  forbidden([hv, M.healthView(null), ...jl, ...M.journalLines([{ at: 'x', kind: 'health-changed', summary: 'health unread -> sick', reason: { by: 'rule', text: 'edge after costs: does not pay' } }])]).length === 0);
+{
+  const panelSrc = fs.readFileSync(new URL('../src/pages/StockMind/EvolvePanel.jsx', import.meta.url), 'utf8')
+    .replace(/\/\*[\s\S]*?\*\//g, (m) => ' '.repeat(m.length)).replace(/\/\/[^\r\n]*/g, (m) => ' '.repeat(m.length));
+  check('the panel renders health and journal from the model, composing no text of its own',
+    /\{v\.health\.label\}/.test(panelSrc) && /v\.health\.lines\.map/.test(panelSrc) && /v\.journal\.map/.test(panelSrc)
+    && !/WEAKENING|NOT YET MEASURED|forward test/.test(panelSrc));
+}
 {
   const panelSrc = fs.readFileSync(new URL('../src/pages/StockMind/EvolvePanel.jsx', import.meta.url), 'utf8')
     .replace(/\/\*[\s\S]*?\*\//g, (m) => ' '.repeat(m.length)).replace(/\/\/[^\r\n]*/g, (m) => ' '.repeat(m.length));

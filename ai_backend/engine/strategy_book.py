@@ -34,10 +34,12 @@ try:                                    # pragma: no cover - import shape, not l
     from . import strategy_eval as _se
     from . import strategy_spec as _ss
     from . import strategy_journal as _journal
+    from . import strategy_health as _health
 except Exception:                       # pragma: no cover
     import strategy_eval as _se
     import strategy_spec as _ss
     import strategy_journal as _journal
+    import strategy_health as _health
 
 SCHEMA = 1
 
@@ -353,6 +355,7 @@ def refresh(root: str, sid: str, bars: list, cost: "_se.CostModel", *, measured_
     now = measured_on or _now_iso()
     prior = e["status"]
     prior_state = _journal.state_of(e)
+    prior_health = _health.assess(e)
     status = classify(fwd)
     e["current"] = {"measuredOn": now, "lastBar": bars[-1]["date"] if bars else None,
                     "forwardBars": fwd["forwardBars"], "forwardTrades": fwd["trades"],
@@ -366,8 +369,13 @@ def refresh(root: str, sid: str, bars: list, cost: "_se.CostModel", *, measured_
     result = {"ok": True, "id": sid, "status": status, "changedFrom": prior if prior != status else None,
               "forward": {k: fwd[k] for k in ("forwardBars", "trades") if k in fwd},
               "proposeRetire": status == DECAYING}
-    return _journalled(result, lambda: _journal.on_forward(root, e, prior, prior_state["forwardTrades"],
-                                                           prior_state["expectancyPct"]))
+    health = _health.assess(e)
+    result["health"] = health["status"]
+
+    def write():
+        _journal.on_forward(root, e, prior, prior_state["forwardTrades"], prior_state["expectancyPct"])
+        _journal.on_health(root, e, prior_health, health)
+    return _journalled(result, write)
 
 
 def is_stale(entry: dict, today: Optional[_dt.date] = None) -> bool:

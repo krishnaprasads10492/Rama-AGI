@@ -213,6 +213,50 @@ export function lineageText(entry) {
   return `Generation ${gen}, bred from ${from}: charged ${atLeast}${trials} trials across its line.${fwd}`;
 }
 
+export const HEALTH_LABEL = { healthy: 'HEALTHY', watch: 'WEAKENING', sick: 'SICK', unread: 'NOT YET MEASURED' };
+export const HEALTH_TONE = { healthy: 'good', watch: 'warn', sick: 'bad', unread: 'muted' };
+const VITAL_MARK = { ok: 'ok', watch: 'watch', sick: 'sick', unread: 'not read' };
+
+/**
+ * A kept strategy's health (Section 235.4): one pill and the vital signs that are not ok, each with its
+ * number. There is no score to show, because the engine computes none. Anything unrecognised reads as
+ * NOT YET MEASURED, never as healthy.
+ */
+export function healthView(health) {
+  const h = health && typeof health === 'object' ? health : {};
+  const status = HEALTH_LABEL[h.status] ? h.status : 'unread';
+  const vitals = Array.isArray(h.vitals) ? h.vitals : [];
+  const lines = vitals
+    .filter((x) => x && x.verdict !== 'ok' && typeof x.why === 'string' && x.label)
+    .map((x) => `${x.label} (${VITAL_MARK[x.verdict] || 'not read'}): ${x.why}`);
+  return {
+    status,
+    label: HEALTH_LABEL[status],
+    tone: HEALTH_TONE[status],
+    lines,
+    proposal: typeof h.proposal === 'string' && h.proposal ? h.proposal : null,
+  };
+}
+
+const JOURNAL_KIND = {
+  created: 'kept', descended: 'bred', 're-measured': 're-measured', 'forward-test': 'forward test',
+  upgraded: 'upgraded', declined: 'declined', retired: 'retired', restored: 'restored', removed: 'deleted',
+  replaced: 'replaced', replaces: 'replaces', 'health-changed': 'health',
+};
+
+/** The last journal events of a kept strategy (Section 234.5), one line each: date, what, why. */
+export function journalLines(events) {
+  return (Array.isArray(events) ? events : [])
+    .filter((ev) => ev && JOURNAL_KIND[ev.kind])
+    .map((ev) => {
+      const day = typeof ev.at === 'string' ? ev.at.slice(0, 10) : '—';
+      const who = ev.reason && ev.reason.by === 'master' ? 'you' : 'rule';
+      const why = ev.reason && typeof ev.reason.text === 'string' && ev.reason.text ? ev.reason.text : 'no reason recorded';
+      const what = typeof ev.summary === 'string' && ev.summary ? ` · ${ev.summary}` : '';
+      return `${day} · ${JOURNAL_KIND[ev.kind]}${what} · ${who}: ${why}`;
+    });
+}
+
 /** The three columns of a kept strategy. Claim, baseline and current are never merged. */
 export function bookEntryView(entry, signal) {
   const e = entry || {};
@@ -237,6 +281,8 @@ export function bookEntryView(entry, signal) {
     stale: !!e.stale,
     claim: e.claim ? `${e.claim.text || ''} (${e.claim.source || 'source unnamed'}${e.claim.year ? `, ${e.claim.year}` : ''}). Published, not measured here.` : 'No published claim is attached.',
     lineage: lineageText(e),
+    health: healthView(e.health),
+    journal: journalLines(e.recent),
     baseline: {
       title: 'When you kept it',
       on: b.measuredOn ? String(b.measuredOn).slice(0, 10) : '—',

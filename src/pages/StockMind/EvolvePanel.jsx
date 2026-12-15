@@ -383,6 +383,28 @@ export default function EvolvePanel({ currentUser, canRequest, symbol, exchange,
             {/* Claim, baseline and current: three things, never merged. */}
             <div style={{ fontSize: FS.dense, color: 'var(--muted)', lineHeight: LH.chrome }}>{v.claim}</div>
             <div style={{ fontSize: FS.dense, color: 'var(--muted)', lineHeight: LH.chrome }}>{v.lineage}</div>
+
+            {/* Health: one pill and the vital signs that are not ok, each with its number (Section 235.4). */}
+            <div style={{ display: 'flex', flexDirection: 'column', gap: '2px' }}>
+              <div style={{ display: 'flex', alignItems: 'center', gap: '8px', flexWrap: 'wrap' }}>
+                <Pill tone={v.health.tone}>{v.health.label}</Pill>
+              </div>
+              {v.health.lines.map((line) => (
+                <div key={line} style={{ fontSize: FS.dense, color: 'var(--text)', lineHeight: LH.chrome }}>{line}</div>
+              ))}
+              {v.health.proposal && (
+                <div style={{ fontSize: FS.dense, color: 'var(--muted)', lineHeight: LH.chrome }}>{v.health.proposal}</div>
+              )}
+            </div>
+
+            {/* The journal: the last changes, when, what and why (Section 234.5). */}
+            {v.journal.length > 0 && (
+              <div style={{ display: 'flex', flexDirection: 'column', gap: '2px', borderLeft: '2px solid var(--border)', paddingLeft: '8px' }}>
+                {v.journal.map((line, i) => (
+                  <div key={`${i}-${line}`} style={{ fontSize: FS.dense, color: 'var(--muted)', lineHeight: LH.chrome }}>{line}</div>
+                ))}
+              </div>
+            )}
             <div style={{ display: 'flex', gap: '10px', flexWrap: 'wrap' }}>
               <Column col={v.baseline} />
               <Column col={v.current} />

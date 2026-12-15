@@ -34,6 +34,7 @@ try:                                    # pragma: no cover - import shape, not l
     from . import strategy_eval as _se
     from . import strategy_factory as _factory
     from . import strategy_journal as _journal
+    from . import strategy_health as _health
     from . import strategy_spec as _ss
 except Exception:                       # pragma: no cover
     import costs as _costs
@@ -41,6 +42,7 @@ except Exception:                       # pragma: no cover
     import strategy_eval as _se
     import strategy_factory as _factory
     import strategy_journal as _journal
+    import strategy_health as _health
     import strategy_spec as _ss
 
 RUN_CACHE_SIZE = 8                      # evolve runs kept so master can Keep from them; process lifetime only
@@ -152,6 +154,7 @@ def _book_error(exc: Exception) -> dict:
 # it stopped paying, so it does not seed; one lucky line cannot fill the next generation.
 SEEDING_STATUSES = (_book.WATCH, _book.HOLDING)
 MAX_SEEDS_PER_LINEAGE = 2
+RECENT_EVENTS = 5                       # journal events shown under each kept strategy (Section 234.5)
 
 
 def _survivor_seeds(root: Optional[str], symbol: str, exchange: str, interval: str) -> tuple:
@@ -372,11 +375,31 @@ def book_view(root: str, *, include_retired: bool = False, today: Optional[_dt.d
         rows = _book.list_all(root, include_retired=include_retired)
     except _book.BookCorrupt as exc:
         return _book_error(exc)
-    out = [dict(e, stale=_book.is_stale(e, today)) for e in rows]
+    # Each row carries its health (Section 235.4) and its last few journal events (234.5), so the tab shows
+    # both without a second call. A journal that cannot be read leaves `recent` empty and says why once.
+    try:
+        events, unreadable = _journal.read(root)
+        journal_note = None
+    except Exception as exc:
+        events, unreadable, journal_note = [], 0, f"the journal could not be read: {type(exc).__name__}: {exc}"
+    by_id: dict = {}
+    for ev in events:
+        by_id.setdefault(ev.get("strategyId"), []).append(ev)
+    out = []
+    for e in rows:
+        stale = _book.is_stale(e, today)
+        recent = sorted(by_id.get(e["id"], []), key=lambda x: str(x.get("at") or ""), reverse=True)[:RECENT_EVENTS]
+        out.append(dict(e, stale=stale, health=_health.assess(e, stale=stale and e["status"] != _book.RETIRED),
+                        recent=recent))
     counts = {s: 0 for s in _book.STATUSES}
     for e in out:
         counts[e["status"]] = counts.get(e["status"], 0) + 1
-    return {"ok": True, "strategies": out, "counts": counts, "staleIds": [e["id"] for e in out if e["stale"] and e["status"] != _book.RETIRED]}
+    view = {"ok": True, "strategies": out, "counts": counts,
+            "staleIds": [e["id"] for e in out if e["stale"] and e["status"] != _book.RETIRED],
+            "journalUnreadable": unreadable}
+    if journal_note:
+        view["journalNote"] = journal_note
+    return view
 
 
 def refresh(root: str, load_bars: LoadBars, *, ids: Optional[list] = None, only_stale: bool = True,
