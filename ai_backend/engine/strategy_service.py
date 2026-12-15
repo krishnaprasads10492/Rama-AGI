@@ -146,22 +146,75 @@ def _book_error(exc: Exception) -> dict:
     return {"ok": False, "corrupt": isinstance(exc, _book.BookCorrupt), "reason": str(exc)}
 
 
-def _survivor_seeds(root: Optional[str], symbol: str, exchange: str, interval: str) -> Optional[list]:
-    """
-    The stored winners for THIS instrument, as seed specs for the generator (Section 223.15).
+# Who may breed, and how many from one line (Section 233.1). A decaying strategy's forward record says
+# it stopped paying, so it does not seed; one lucky line cannot fill the next generation.
+SEEDING_STATUSES = (_book.WATCH, _book.HOLDING)
+MAX_SEEDS_PER_LINEAGE = 2
 
-    Read-only. A corrupt or missing book is not fatal to evolving - it just means there is nothing to
-    breed from yet, so the run falls back to the library seeds alone.
+
+def _survivor_seeds(root: Optional[str], symbol: str, exchange: str, interval: str) -> tuple:
+    """
+    The stored winners for THIS instrument, as seed specs for the generator (Sections 223.15, 233.1).
+
+    @returns (seed specs or None, {spec hash: lineage}) - the second is how a bred child is charged the
+             trials of the kept strategies it came from. Read-only. A corrupt or missing book is not fatal
+             to evolving; the run then breeds from the library seeds alone.
     """
     if not root:
-        return None
+        return None, {}
     try:
-        seeds = [e["spec"] for e in _book.list_all(root)
-                 if e.get("spec") and e.get("symbol") == symbol
-                 and e.get("exchange") == exchange and e.get("interval") == interval]
+        entries = _book.list_all(root)
     except _book.BookCorrupt:
-        return None
-    return seeds or None
+        return None, {}
+    lines: dict = {}
+    for e in entries:
+        if (e.get("spec") and e.get("symbol") == symbol and e.get("exchange") == exchange
+                and e.get("interval") == interval and e.get("status") in SEEDING_STATUSES):
+            lin = _book.lineage_of(e)
+            lines.setdefault(lin["root"], []).append((e, lin))
+    seeds, ancestry = [], {}
+    for line in lines.values():
+        line.sort(key=lambda x: str(x[0].get("storedAt") or ""), reverse=True)
+        line.sort(key=lambda x: x[0].get("status") != _book.HOLDING)       # stable: holding first, newest first
+        for e, lin in line[:MAX_SEEDS_PER_LINEAGE]:
+            v = _ss.validate_spec(e["spec"])
+            if not v.get("ok") or v.get("blocked"):
+                continue                                                   # the generator could not use it either
+            ancestry[v["specHash"]] = {
+                "id": e["id"], "root": lin["root"], "generation": int(lin.get("generation") or 0),
+                "trials": int(lin.get("trials") or 0), "compared": int(lin.get("compared") or 0),
+                "lowerBound": bool(lin.get("lowerBound")), "storedOnBar": e.get("storedOnBar"),
+            }
+            seeds.append(e["spec"])
+    return (seeds or None), ancestry
+
+
+def _descendant_gate(row: dict, anc: dict, run: dict, load_bars: Optional[LoadBars]) -> dict:
+    """
+    Only the future can promote (Section 233.1, N3): a child of a kept strategy joins the book only if it
+    pays on the bars after its newest kept parent was chosen - bars no ancestor was selected on.
+    """
+    parent_bar = anc.get("parentStoredOnBar")
+    if not parent_bar:
+        return {"ok": False, "reason": "bred from a kept strategy whose stored-on bar is not recorded, so no bar "
+                                       "can be shown to be newer than its parent's selection; not kept"}
+    if load_bars is None:
+        return {"ok": False, "reason": "a descendant of a kept strategy is kept only after a forward check on the "
+                                       "bars after its parent was kept, and no bars could be loaded for it"}
+    spec = row.get("stored")
+    bars = load_bars(run["symbol"], run["exchange"], run["interval"]) or []
+    if not spec or not bars:
+        return {"ok": False, "reason": "no stored parameters or no bars to run the forward check on; not kept"}
+    cost, _basis = cost_for(spec, bars)
+    fwd = _book.forward_test({"spec": spec, "storedOnBar": parent_bar, "template": row.get("template")}, bars, cost)
+    v = fwd.get("verdict") or {}
+    trades, exp = int(v.get("trades") or 0), v.get("expectancy_pct")
+    if trades < _book.MIN_FORWARD_TRADES or exp is None or exp <= 0:
+        paid = "" if exp is None else f", expectancy {exp:+.2f}% per trade after costs"
+        return {"ok": False, "reason": (f"{trades} trades on the bars after its parent was kept ({parent_bar}){paid}; "
+                                        f"a descendant joins the book only with at least {_book.MIN_FORWARD_TRADES} "
+                                        "that pay after costs")}
+    return {"ok": True, "evidence": {"afterParentBar": parent_bar, "forwardTrades": trades, "expectancyPct": exp}}
 
 
 # ── Evolve ────────────────────────────────────────────────────────────────────
@@ -179,10 +232,12 @@ def run_evolve(load_bars: LoadBars, *, symbol: str, exchange: str = "NSE", inter
     survived rather than only from the static library (Section 223.15). Reading survivors is not storing;
     a corrupt or missing book simply means the run breeds from the library alone.
     """
-    seed_specs = _survivor_seeds(root, symbol, exchange, interval) if explore == "evolved" else None
+    seed_specs, seed_ancestry = (_survivor_seeds(root, symbol, exchange, interval) if explore == "evolved"
+                                 else (None, {}))
     cand = _factory.candidate_specs(symbol=symbol, exchange=exchange, interval=interval, capital=capital,
                                     risk_pct=risk_pct, instrument=instrument, lot_size=lot_size, side=side,
-                                    horizon=horizon, explore=explore, templates=templates, seed_specs=seed_specs)
+                                    horizon=horizon, explore=explore, templates=templates, seed_specs=seed_specs,
+                                    seed_ancestry=seed_ancestry)
     if not cand.get("ok"):
         return cand
     if not cand["specs"]:
@@ -206,6 +261,7 @@ def run_evolve(load_bars: LoadBars, *, symbol: str, exchange: str = "NSE", inter
     out = dict(result, runId=run_id, symbol=symbol, exchange=exchange, interval=interval, bars=have,
                firstBar=bars[0]["date"], lastBar=bars[-1]["date"], costBasis=basis, refused=cand["refused"],
                explore=explore, survivorsSeeded=len(seed_specs or []),
+               lineagesSeeded=len({a["root"] for a in seed_ancestry.values()}),
                seconds=round(time.time() - started, 1), measuredOn=measured_on,
                params={"capital": capital, "riskPct": risk_pct, "side": side, "horizon": horizon,
                        "instrument": instrument, "lotSize": lot_size})
@@ -216,10 +272,14 @@ def run_evolve(load_bars: LoadBars, *, symbol: str, exchange: str = "NSE", inter
     return out
 
 
-def keep(root: str, run_id: str, *, ids: Optional[list] = None, demonstrated: bool = False) -> dict:
+def keep(root: str, run_id: str, *, ids: Optional[list] = None, demonstrated: bool = False,
+         load_bars: Optional[LoadBars] = None) -> dict:
     """
     Store rows of a cached run. `demonstrated=True` keeps every row the factory called demonstrated; `ids`
     keeps the named rows, `unproven` ones included, one by one. The rows are read from the cache.
+
+    Every kept row records its lineage (Section 233.1). A row bred from kept strategies is stored only
+    after `_descendant_gate`, which needs `load_bars`; without it such a row is skipped with the reason.
     """
     with _lock:
         run = _runs.get(run_id)
@@ -239,9 +299,24 @@ def keep(root: str, run_id: str, *, ids: Optional[list] = None, demonstrated: bo
             if row is None:
                 skipped.append({"id": tid, "reason": "not a ranked row of that run"})
                 continue
+            anc = row.get("ancestry") or None
+            lineage = {
+                "root": anc["root"] if anc else None, "parents": list(anc["parents"]) if anc else [],
+                "generation": int(anc["generation"]) if anc else 0,
+                # Everything tried in the run that chose it, plus every search along its line.
+                "trials": int(run.get("familyTrials") or 0) + (int(anc["ancestorTrials"]) if anc else 0),
+                "compared": int(row.get("candidatesCompared") or 0),     # already includes the ancestors'
+                "lowerBound": bool(anc and anc.get("lowerBound")),
+            }
+            if anc:
+                gate = _descendant_gate(row, anc, run, load_bars)
+                if not gate["ok"]:
+                    skipped.append({"id": tid, "reason": gate["reason"]})
+                    continue
+                lineage["enteredOn"] = gate["evidence"]
             res = _book.upsert_from_evolution(root, row, symbol=run["symbol"], exchange=run["exchange"],
                                               interval=run["interval"], bars=run["bars"], last_bar=run["lastBar"],
-                                              measured_on=run["measuredOn"])
+                                              measured_on=run["measuredOn"], lineage=lineage)
             if res.get("ok"):
                 kept.append(dict(res, template=tid))
             else:

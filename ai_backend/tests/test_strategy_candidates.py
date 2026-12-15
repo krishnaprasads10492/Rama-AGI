@@ -149,5 +149,18 @@ check("every candidate bred from one seed is a mutation of THAT survivor, named 
 check("adding a survivor to a library seed grows the seed pool",
       GEN.generate([seedA])["seeds"] == 1 and GEN.generate([seedA, survivor])["seeds"] == 2)
 
+# ─── parents are traceable by hash, so a lineage can be charged (Section 233.1) ───────────────────
+print("--- every candidate names its parents' spec hashes ---")
+surv_hash = SS.validate_spec(survivor)["specHash"]
+check("a mutation of the survivor carries exactly the survivor's spec hash",
+      all(c["origin"]["parentHashes"] == [surv_hash] for c in only["candidates"]),
+      str([c["origin"].get("parentHashes") for c in only["candidates"][:2]]))
+seed_hashes = {SS.validate_spec(s)["specHash"] for s in seeds}
+check("every candidate's parent hashes are hashes of the seeds it was bred from, one per named parent",
+      all(len(c["origin"]["parentHashes"]) == len(c["origin"]["parents"])
+          and set(c["origin"]["parentHashes"]) <= seed_hashes for c in cands))
+check("a recombination names two distinct parent hashes",
+      all(len(set(c["origin"]["parentHashes"])) == 2 for c in recs) if recs else False)
+
 print(f"\n  {_pass} passed, {_fail} failed\n")
 sys.exit(1 if _fail else 0)

@@ -121,6 +121,29 @@ check('and anything not stamped demonstrated is shown as not demonstrated', M.bo
 check('the summary line counts what is kept', M.bookSummary({ counts: { holding: 1, watch: 2, decaying: 1, retired: 3 } }) === '4 kept: 1 holding, 2 on watch, 1 decaying.');
 check('an empty book says how to fill it', /Evolve strategies above/.test(M.bookSummary({ counts: {} })) && /Evolve strategies above/.test(M.bookSummary(null)));
 
+console.log('\n--- the lineage of a kept strategy is visible (Section 233.1) ---');
+const legacyLine = M.bookEntryView(entry({ baseline: { candidatesCompared: 9, outOfSample: { n_trials: 4 } } }), null).lineage;
+check('a strategy kept before lineage says so, with the larger stored count as a lower bound',
+  legacyLine === 'Kept before lineage was recorded: at least 9 trials behind it.', legacyLine);
+const founderLine = M.bookEntryView(entry({ lineage: { root: 'sid1', parents: [], generation: 0, trials: 96, compared: 9, lowerBound: false } }), null).lineage;
+check('a founder is the first of its line, with the trials of the run that chose it',
+  founderLine === 'First of its line: 96 trials in the run that chose it.', founderLine);
+const childLine = M.bookEntryView(entry({ lineage: { root: 'R', parents: ['p1'], generation: 2, trials: 1240, compared: 70, lowerBound: false, enteredOn: { forwardTrades: 19, expectancyPct: 7.7 } } }), null).lineage;
+check('a descendant names its generation, its parent and the trials charged across its line',
+  childLine === 'Generation 2, bred from a kept strategy: charged 1,240 trials across its line. It joined after 19 trades on bars its parent was never chosen on.', childLine);
+const lowLine = M.bookEntryView(entry({ lineage: { root: 'R', parents: ['p1', 'p2'], generation: 1, trials: 50, lowerBound: true } }), null).lineage;
+check('two parents are counted, and a lower bound says "at least"',
+  lowLine === 'Generation 1, bred from 2 kept strategies: charged at least 50 trials across its line.', lowLine);
+check('junk lineage falls back to the legacy sentence, never to a blank or "undefined"',
+  [M.bookEntryView(entry({ lineage: 'x' }), null).lineage, M.bookEntryView(entry({ lineage: { trials: 5 } }), null).lineage, M.lineageText(null)]
+    .every((s) => s.startsWith('Kept before lineage was recorded') && !/undefined|NaN|null/.test(s)));
+{
+  const panelSrc = fs.readFileSync(new URL('../src/pages/StockMind/EvolvePanel.jsx', import.meta.url), 'utf8')
+    .replace(/\/\*[\s\S]*?\*\//g, (m) => ' '.repeat(m.length)).replace(/\/\/[^\r\n]*/g, (m) => ' '.repeat(m.length));
+  check('the panel renders the lineage line from the model, composing no text of its own',
+    /\{v\.lineage\}/.test(panelSrc) && !/Generation \$\{|bred from/.test(panelSrc));
+}
+
 console.log('\n--- what the rule says now: a description, never an instruction ---');
 const inTrade = M.signalView({ state: 'in-trade', entryDate: '2026-10-10', entryPrice: 2500, stopPrice: 2400, targetPrice: 2700, barsHeld: 4, unrealisedPct: 1.2, units: 40, lots: null, lastBar: '2026-10-15', barAgeDays: 2, interval: '1d' });
 check('in a trade: entry, stop, target, bars held and where it stands', inTrade.label === 'IN A TRADE' && /entered 2026-10-10 at 2500\.00/.test(inTrade.text) && /Stop 2400\.00/.test(inTrade.levels) && /\+1\.20%/.test(inTrade.levels));

@@ -1026,7 +1026,9 @@ def strategy_book_keep(req: StrategyKeepRequest):
     """Store named rows (or every demonstrated row) of a cached run. Rows come from the cache, not the request."""
     try:
         from engine import strategy_service
-        return strategy_service.keep(_book_root(), req.runId, ids=req.ids, demonstrated=req.demonstrated)
+        # The loader is for the descendant forward check (Section 233.1); the request fields are unchanged.
+        return strategy_service.keep(_book_root(), req.runId, ids=req.ids, demonstrated=req.demonstrated,
+                                     load_bars=_load_bars)
     except Exception as e:
         logger.error(f"Strategy keep failed: {e}", exc_info=True)
         return {"ok": False, "reason": str(e)}

@@ -382,6 +382,7 @@ export default function EvolvePanel({ currentUser, canRequest, symbol, exchange,
 
             {/* Claim, baseline and current: three things, never merged. */}
             <div style={{ fontSize: FS.dense, color: 'var(--muted)', lineHeight: LH.chrome }}>{v.claim}</div>
+            <div style={{ fontSize: FS.dense, color: 'var(--muted)', lineHeight: LH.chrome }}>{v.lineage}</div>
             <div style={{ display: 'flex', gap: '10px', flexWrap: 'wrap' }}>
               <Column col={v.baseline} />
               <Column col={v.current} />

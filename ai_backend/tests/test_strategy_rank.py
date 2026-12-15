@@ -172,6 +172,25 @@ check("every row says whether it beats the hit rate luck alone would reach",
 check("the top of a crowd is called optimistic", any("optimistic" in n for n in cr["notes"]))
 check("and master is told to re-test on data none of them saw", any("none of them has seen" in n for n in cr["notes"]))
 
+# ── A LINEAGE IS COMPARED AGAINST EVERY SEARCH ALONG IT (Section 233.1, N2) ──────────────────────────
+print("\n--- a descendant of kept strategies is compared against its ancestors' searches too ---")
+heir = dict(cand("heir", accurate), ancestorCompared=470)
+lin = R.rank([heir, cand("plain", accurate)] + [cand(f"p{i}", accurate) for i in range(28)])
+_, h_row = where(lin, "heir")
+_, p_row = where(lin, "plain")
+check("the descendant's row counts this run's 30 plus its ancestors' 470", h_row["candidatesCompared"] == 500,
+      str(h_row["candidatesCompared"]))
+check("a candidate with no kept ancestor still counts exactly 30", p_row["candidatesCompared"] == 30)
+check("so the hit rate luck could reach is the 500-candidate ceiling for the descendant",
+      abs(h_row["selectionNoiseHitRate"] - R.selection_noise_ceiling(accurate["breakeven_win_rate"], accurate["trades"], 500)) < 1e-12)
+check("and higher than the plain candidate's, on identical results",
+      h_row["selectionNoiseHitRate"] > p_row["selectionNoiseHitRate"])
+refused_heir = dict(cand("heir2", tiny), ancestorCompared=470)
+_, rh = where(R.rank([refused_heir, cand("x", good)]), "heir2")
+check("a refused descendant reports the same lineage count", rh["candidatesCompared"] == 472, str(rh["candidatesCompared"]))
+check("a negative or junk ancestor count is never subtracted",
+      where(R.rank([dict(cand("neg", accurate), ancestorCompared=-50), cand("y", accurate)]), "neg")[1]["candidatesCompared"] == 2)
+
 # ── NOTHING IS SILENTLY DROPPED ─────────────────────────────────────────────────────────────────────
 print("\n--- every candidate appears exactly once ---")
 mix = [cand("a", good), cand("b", loser), cand("c", tiny), cand("d", None), cand("e", accurate)]

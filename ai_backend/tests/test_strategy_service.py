@@ -299,5 +299,155 @@ finally:
     SV.clear_runs()
     shutil.rmtree(SURV_ROOT, ignore_errors=True)
 
+
+# ═══ evolution v2: who seeds, how many per line, what a child is charged, when it may join (233) ═══
+print("\n--- evolution v2: a lineage pays for its ancestors, and only the future admits a child ---")
+B15 = SB.trend_series(1500, seed=1)
+load15 = lambda s, e, i: B15
+
+
+def lib_spec(tid, stop=None):
+    s = LIB.build(tid, symbol="TEST", interval="1d", capital=200000, risk_pct=1.0, include_sweep=False)
+    if stop is not None:
+        s["exit"]["stopPct"] = stop
+    return SS.validate_spec(s)["spec"]
+
+
+def mk_entry(spec, status, *, stored_at, stored_on_bar, lineage=None, compared=7, n_trials=3):
+    e = {"id": B.strategy_id(spec), "template": "t", "name": spec.get("name"), "symbol": "TEST", "exchange": "NSE",
+         "interval": "1d", "spec": B._frozen(spec), "claim": None,
+         "baseline": {"candidatesCompared": compared, "outOfSample": {"n_trials": n_trials}},
+         "current": None, "status": status, "storedAt": stored_at, "storedOnBar": stored_on_bar,
+         "updatedAt": None, "history": [], "notes": ""}
+    if lineage:
+        e["lineage"] = lineage
+    return e
+
+
+def hash_of(spec):
+    return SS.validate_spec(spec)["specHash"]
+
+
+LIN = tempfile.mkdtemp(prefix="rama-svc-lin-")
+try:
+    # ── lineage_of: a legacy entry is its own root, counted as a lower bound ──
+    legacy = mk_entry(lib_spec("livermore_breakout"), B.WATCH, stored_at="2026-01-01", stored_on_bar="2020-01-01")
+    ll = B.lineage_of(legacy)
+    check("an entry kept before lineage is its own root, generation 0",
+          ll["root"] == legacy["id"] and ll["generation"] == 0 and ll["parents"] == [], str(ll))
+    check("its trials are the larger of its stored n_trials and comparisons, flagged as a lower bound",
+          ll["trials"] == 7 and ll["compared"] == 7 and ll["lowerBound"] is True, str(ll))
+    with_lin = dict(legacy, lineage={"root": "R", "parents": ["P"], "generation": 3, "trials": 900, "compared": 70})
+    check("a recorded lineage is returned as recorded", B.lineage_of(with_lin)["trials"] == 900)
+
+    # ── who seeds: watch and holding, never decaying ──
+    sp_w, sp_h, sp_d = lib_spec("livermore_breakout"), lib_spec("wyckoff_volume_breakout"), lib_spec("dow_primary_trend")
+    B._save(LIN, {"schema": B.SCHEMA, "updatedAt": None, "strategies": [
+        mk_entry(sp_w, B.WATCH, stored_at="2026-01-01", stored_on_bar="2020-01-01"),
+        mk_entry(sp_h, B.HOLDING, stored_at="2026-01-02", stored_on_bar="2020-01-01"),
+        mk_entry(sp_d, B.DECAYING, stored_at="2026-01-03", stored_on_bar="2020-01-01")]})
+    seeds, anc = SV._survivor_seeds(LIN, "TEST", "NSE", "1d")
+    check("watch and holding strategies seed the next generation", len(seeds or []) == 2
+          and hash_of(sp_w) in anc and hash_of(sp_h) in anc, str(len(seeds or [])))
+    check("a decaying strategy does not breed", hash_of(sp_d) not in anc)
+    check("each seed's lineage travels with it, legacy flagged as a lower bound",
+          anc[hash_of(sp_w)]["lowerBound"] is True and anc[hash_of(sp_w)]["trials"] == 7
+          and anc[hash_of(sp_w)]["storedOnBar"] == "2020-01-01", str(anc[hash_of(sp_w)]))
+
+    # ── at most two seeds from one line ──
+    line = {"root": "R1", "parents": ["R1"], "generation": 1, "trials": 100, "compared": 20}
+    l_old_h = lib_spec("livermore_breakout", stop=3.0)
+    l_new, l_mid, l_oldest = (lib_spec("livermore_breakout", stop=s) for s in (3.5, 4.0, 4.5))
+    B._save(LIN, {"schema": B.SCHEMA, "updatedAt": None, "strategies": [
+        mk_entry(l_oldest, B.WATCH, stored_at="2026-01-01", stored_on_bar="2020-01-01", lineage=line),
+        mk_entry(l_old_h, B.HOLDING, stored_at="2026-01-02", stored_on_bar="2020-01-01", lineage=line),
+        mk_entry(l_mid, B.WATCH, stored_at="2026-01-03", stored_on_bar="2020-01-01", lineage=line),
+        mk_entry(l_new, B.WATCH, stored_at="2026-01-04", stored_on_bar="2020-01-01", lineage=line),
+        mk_entry(sp_h, B.WATCH, stored_at="2026-01-05", stored_on_bar="2020-01-01")]})
+    seeds2, anc2 = SV._survivor_seeds(LIN, "TEST", "NSE", "1d")
+    r1 = {h for h, a in anc2.items() if a["root"] == "R1"}
+    check(f"one line seeds at most {SV.MAX_SEEDS_PER_LINEAGE}", len(r1) == SV.MAX_SEEDS_PER_LINEAGE, str(len(r1)))
+    check("within a line, holding first, then the most recently kept",
+          r1 == {hash_of(l_old_h), hash_of(l_new)}, str(sorted(a["id"][:8] for a in anc2.values())))
+    check("another line still seeds alongside it", hash_of(sp_h) in anc2 and len(seeds2) == 3)
+
+    # ── run_evolve charges a child of a kept strategy its lineage ──
+    parent = lib_spec("wyckoff_volume_breakout")
+    B._save(LIN, {"schema": B.SCHEMA, "updatedAt": None, "strategies": [
+        mk_entry(parent, B.HOLDING, stored_at="2026-01-01", stored_on_bar=B15[300]["date"],
+                 lineage={"root": "W", "parents": [], "generation": 0, "trials": 500, "compared": 60})]})
+    SV.clear_runs()
+    ev = SV.run_evolve(load15, symbol="TEST", capital=200000, explore="evolved", root=LIN, templates=["livermore_breakout"])
+    rows_all = [x for k in ("ranked", "insufficient", "unvalidated", "excluded") for x in ev[k]]
+    heirs = [x for x in rows_all if x.get("ancestry")]
+    check("the run reports one line seeded", ev.get("lineagesSeeded") == 1 and ev.get("survivorsSeeded") == 1)
+    check("children of the kept strategy are bred and carry its ancestry", len(heirs) >= 1, str(len(heirs)))
+    check("each is charged the kept line's 500 trials and 60 comparisons, one generation down",
+          all(h["ancestry"]["ancestorTrials"] == 500 and h["ancestry"]["ancestorCompared"] == 60
+              and h["ancestry"]["generation"] == 1 for h in heirs))
+    check("each child's comparison count is the run's plus the line's",
+          all(h["candidatesCompared"] == ev["candidatesCompared"] + 60 for h in heirs)
+          and all(x["candidatesCompared"] == ev["candidatesCompared"] for x in rows_all if not x.get("ancestry")))
+    measured_heirs = [h for h in heirs if (h.get("measurement") or h.get("outOfSample") or {}).get("nTrials")]
+    check("a measured child's deflation counts at least the line's 500 trials plus its own",
+          all((h.get("measurement") or h.get("outOfSample"))["nTrials"] >= 501 for h in measured_heirs),
+          str([(h.get("measurement") or h.get("outOfSample"))["nTrials"] for h in measured_heirs][:3]))
+
+    # ── keep: a child joins only on bars its parent never saw ──
+    def row(tid, spec, ancestry, compared=70):
+        return {"id": tid, "template": tid, "name": tid, "verdictClass": F.UNPROVEN, "stored": spec,
+                "measurement": {"trades": 40, "nTrials": 3}, "candidatesCompared": compared, "ancestry": ancestry}
+
+    A = {"parents": ["W"], "root": "W", "generation": 1, "ancestorTrials": 500, "ancestorCompared": 60,
+         "lowerBound": False, "parentStoredOnBar": B15[300]["date"]}
+    pays, loses = lib_spec("livermore_breakout"), lib_spec("bollinger_reversion")
+    too_new, no_bar = lib_spec("livermore_breakout", stop=3.25), lib_spec("livermore_breakout", stop=3.75)
+    founder = lib_spec("schabacker_trendline")
+    SV._runs["lin"] = {"symbol": "TEST", "exchange": "NSE", "interval": "1d", "bars": len(B15),
+                       "lastBar": B15[-1]["date"], "measuredOn": "2026-12-14T00:00:00", "familyTrials": 40,
+                       "ranked": [row("pays", pays, A), row("loses", loses, A),
+                                  row("too-new", too_new, dict(A, parentStoredOnBar=B15[-1]["date"])),
+                                  row("no-bar", no_bar, dict(A, parentStoredOnBar=None)),
+                                  row("founder", founder, None, compared=12)]}
+    KEEP = tempfile.mkdtemp(prefix="rama-svc-keep-")
+    try:
+        blind = SV.keep(KEEP, "lin", ids=["pays"])
+        check("without a bar loader a child is skipped, with the reason, and nothing is stored",
+              blind["kept"] == [] and "no bars could be loaded" in blind["skipped"][0]["reason"] and B.list_all(KEEP) == [],
+              str(blind))
+        got = SV.keep(KEEP, "lin", ids=["pays", "loses", "too-new", "no-bar", "founder"], load_bars=load15)
+        kept = {k["template"] for k in got["kept"]}
+        why = {s["id"]: s["reason"] for s in got["skipped"]}
+        check("a child that pays on the bars after its parent was kept joins the book", "pays" in kept, str(why))
+        check("a child that does not pay after costs on those bars is skipped, with the number",
+              "loses" not in kept and "expectancy" in why.get("loses", "") and "at least 10" in why.get("loses", ""),
+              why.get("loses"))
+        check("a child whose parent was kept on the last bar has no fresh bars and is skipped",
+              "too-new" not in kept and why.get("too-new", "").startswith("0 trades on the bars after its parent"),
+              why.get("too-new"))
+        check("a parent with no recorded bar cannot vouch for a child", "no-bar" not in kept
+              and "not recorded" in why.get("no-bar", ""), why.get("no-bar"))
+        check("a row with no kept ancestor is kept as before", "founder" in kept)
+        by_t = {e["template"]: e for e in B.list_all(KEEP)}
+        lc = (by_t.get("pays") or {}).get("lineage") or {}
+        check("the child's lineage: one generation down, its parent named, the line's root kept",
+              lc.get("generation") == 1 and lc.get("parents") == ["W"] and lc.get("root") == "W", str(lc))
+        check("its trials are the run's 40 plus the line's 500; its comparisons the row's 70",
+              lc.get("trials") == 540 and lc.get("compared") == 70, str(lc))
+        check("and it records the forward evidence it entered on",
+              (lc.get("enteredOn") or {}).get("forwardTrades", 0) >= 10
+              and (lc.get("enteredOn") or {}).get("expectancyPct", 0) > 0
+              and (lc.get("enteredOn") or {}).get("afterParentBar") == B15[300]["date"], str(lc.get("enteredOn")))
+        lf = (by_t.get("founder") or {}).get("lineage") or {}
+        check("a founder starts its own line: its own id as root, generation 0, the run's trials",
+              lf.get("root") == by_t["founder"]["id"] and lf.get("generation") == 0 and lf.get("trials") == 40
+              and lf.get("compared") == 12 and lf.get("lowerBound") is False, str(lf))
+        check("a newly kept child still enters as watch: holding needs bars after its own keep",
+              by_t["pays"]["status"] == B.WATCH)
+    finally:
+        shutil.rmtree(KEEP, ignore_errors=True)
+finally:
+    SV.clear_runs()
+    shutil.rmtree(LIN, ignore_errors=True)
 print(f"\n  {_pass} passed, {_fail} failed")
 sys.exit(1 if _fail else 0)

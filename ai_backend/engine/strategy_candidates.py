@@ -186,10 +186,12 @@ def generate(seeds: list, *, seed: Optional[int] = None,
             a, b = rng.sample(usable, 2)
             raw, desc = _recombine(a["spec"], b["spec"], rng)
             op, parents = "recombine", [a["spec"].get("name"), b["spec"].get("name")]
+            parent_hashes = [a["hash"], b["hash"]]
         else:
             parent = rng.choice(usable)
             raw, desc = _mutate(parent["spec"], rng)
             op, parents = "mutate", [parent["spec"].get("name")]
+            parent_hashes = [parent["hash"]]
         if raw is None:
             continue
         v = _ss.validate_spec(raw)
@@ -200,7 +202,9 @@ def generate(seeds: list, *, seed: Optional[int] = None,
             continue                                # genuinely new, or nothing
         known.add(h)
         clean = v["spec"]
-        origin = {"op": op, "parents": parents, "change": desc}
+        # Names are not unique; the parents' spec hashes are, so a kept parent's lineage can be charged
+        # to the child (Section 233.1).
+        origin = {"op": op, "parents": parents, "parentHashes": parent_hashes, "change": desc}
         candidates.append({
             "id": f"evolved:{_short(h)}",
             "spec": clean,

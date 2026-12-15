@@ -190,6 +190,29 @@ export const STATUS_SENTENCE = {
   retired: 'Retired by you. Kept in the history, hidden from the list.',
 };
 
+/**
+ * Where a kept strategy came from, and the trials its line has been charged (Section 233.1). A count
+ * that rests on a record kept before lineage was stored is a lower bound, and says "at least".
+ */
+export function lineageText(entry) {
+  const e = entry || {};
+  const l = e.lineage;
+  if (!l || typeof l !== 'object' || !l.root) {
+    const b = e.baseline || {};
+    const n = Math.max(Number(b.candidatesCompared) || 0, Number((b.outOfSample || {}).n_trials) || 0, 1);
+    return `Kept before lineage was recorded: at least ${int(n)} trials behind it.`;
+  }
+  const trials = finite(Number(l.trials)) ? int(Number(l.trials)) : '—';
+  const atLeast = l.lowerBound ? 'at least ' : '';
+  const gen = Number(l.generation) || 0;
+  const parents = Array.isArray(l.parents) ? l.parents.length : 0;
+  if (gen === 0 || parents === 0) return `First of its line: ${atLeast}${trials} trials in the run that chose it.`;
+  const from = parents === 1 ? 'a kept strategy' : `${parents} kept strategies`;
+  const fwd = l.enteredOn && finite(Number(l.enteredOn.forwardTrades))
+    ? ` It joined after ${int(Number(l.enteredOn.forwardTrades))} trades on bars its parent was never chosen on.` : '';
+  return `Generation ${gen}, bred from ${from}: charged ${atLeast}${trials} trials across its line.${fwd}`;
+}
+
 /** The three columns of a kept strategy. Claim, baseline and current are never merged. */
 export function bookEntryView(entry, signal) {
   const e = entry || {};
@@ -213,6 +236,7 @@ export function bookEntryView(entry, signal) {
     classTone: CLASS_TONE[klass],
     stale: !!e.stale,
     claim: e.claim ? `${e.claim.text || ''} (${e.claim.source || 'source unnamed'}${e.claim.year ? `, ${e.claim.year}` : ''}). Published, not measured here.` : 'No published claim is attached.',
+    lineage: lineageText(e),
     baseline: {
       title: 'When you kept it',
       on: b.measuredOn ? String(b.measuredOn).slice(0, 10) : '—',

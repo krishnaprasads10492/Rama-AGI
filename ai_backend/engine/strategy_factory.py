@@ -79,7 +79,8 @@ def candidate_specs(*, symbol: str, exchange: str = "NSE", interval: str = "1d",
                     risk_pct: float = 1.0, instrument: Optional[str] = None, lot_size: Optional[int] = None,
                     side: str = "both", horizon: Optional[str] = None, explore: str = "library",
                     templates: Optional[Iterable[str]] = None,
-                    seed_specs: Optional[list] = None) -> dict:
+                    seed_specs: Optional[list] = None,
+                    seed_ancestry: Optional[dict] = None) -> dict:
     """
     The strategies to try, as validated specs, plus every one that was refused and why.
 
@@ -147,10 +148,38 @@ def candidate_specs(*, symbol: str, exchange: str = "NSE", interval: str = "1d",
         bred = _cand.generate(seeds, max_candidates=EVOLVED_CANDIDATES)
         if bred.get("ok"):
             for g in bred["candidates"]:
+                meta = dict(g["meta"])
+                anc = ancestry_of(g.get("origin") or {}, seed_ancestry)
+                if anc:
+                    meta["ancestry"] = anc
                 specs.append({"template": g["id"], "spec": g["spec"], "warnings": g.get("warnings", []),
-                              "exitScale": None, "meta": g["meta"]})
+                              "exitScale": None, "meta": meta})
 
     return {"ok": True, "specs": specs, "refused": refused}
+
+
+def ancestry_of(origin: dict, seed_ancestry: Optional[dict]) -> Optional[dict]:
+    """
+    What a bred candidate inherits from the KEPT strategies among its parents (Section 233.1, N2).
+
+    `seed_ancestry` maps a kept seed's spec hash to its lineage. A parent from the library has no entry
+    and adds nothing. Two parents of the same line are both counted in full: that over-charges, on the
+    safe side. None when no parent was kept.
+    """
+    kept = [seed_ancestry[h] for h in (origin.get("parentHashes") or []) if seed_ancestry and h in seed_ancestry]
+    if not kept:
+        return None
+    bars = [a["storedOnBar"] for a in kept if a.get("storedOnBar")]
+    return {
+        "parents": [a["id"] for a in kept],
+        "root": kept[0]["root"],
+        "generation": max(int(a.get("generation") or 0) for a in kept) + 1,
+        "ancestorTrials": sum(max(0, int(a.get("trials") or 0)) for a in kept),
+        "ancestorCompared": sum(max(0, int(a.get("compared") or 0)) for a in kept),
+        # The newest parent: its bars are the last ones any ancestor was chosen on.
+        "parentStoredOnBar": max(bars) if len(bars) == len(kept) else None,
+        "lowerBound": any(a.get("lowerBound") for a in kept),
+    }
 
 
 def _window_trades(trades: list, lo: int, hi: int) -> list:
@@ -343,9 +372,11 @@ def evolve(bars: list, entries: list, cost: "_se.CostModel", *, folds: int = DEF
         }
 
         trials = len(variants)
+        anc = (meta_by_template.get(tid) or {}).get("ancestry") or {}
         if not wf["ok"]:
             candidates.append({
                 "id": tid, "name": name, "template": tid, "claim": claim, "measuredOn": measured_on,
+                "ancestry": anc or None, "ancestorCompared": int(anc.get("ancestorCompared") or 0),
                 "inSample": None, "outOfSample": None, "variantsTried": trials, "needs": needs,
                 "whyNot": ("it made no trades on this series" if not base_trades else
                            "no fold produced a trade to score"),
@@ -357,8 +388,11 @@ def evolve(bars: list, entries: list, cost: "_se.CostModel", *, folds: int = DEF
         prov = dict(provenance or {}, template=tid, variants=trials, foldsScored=len(wf["folds"]),
                     foldsScheduled=wf["scheduled"], tuned=wf["tuned"],
                     procedure=("walk-forward" if wf["tuned"] else "stated parameters, no tuning"))
-        oos = _se.evaluate(wf["pooledGross"], n_trials=trials if wf["tuned"] else 1, cost_model=cost,
-                           provenance=prov, is_holdout=True).to_dict()
+        # A descendant of kept strategies is deflated by every trial along its lineage, not only its own
+        # (Section 233.1, N2). Anything else: exactly as before.
+        own = trials if wf["tuned"] else 1
+        oos = _se.evaluate(wf["pooledGross"], n_trials=own + int(anc.get("ancestorTrials") or 0), cost_model=cost,
+                           provenance=(dict(prov, ancestry=anc) if anc else prov), is_holdout=True).to_dict()
 
         # The parameters that get STORED are the same procedure applied to all the data.
         stored, ins = variants[default_index], None
@@ -383,6 +417,7 @@ def evolve(bars: list, entries: list, cost: "_se.CostModel", *, folds: int = DEF
             "stored": stored, "variantsTried": trials, "fallbacks": wf["fallbacks"],
             "folds": wf["folds"], "skipped": wf["skipped"], "foldsPositive": positive,
             "foldsScored": len(wf["folds"]), "shape": expected,
+            "ancestry": anc or None, "ancestorCompared": int(anc.get("ancestorCompared") or 0),
         })
 
     ranking = _rank.rank(candidates)
@@ -391,7 +426,7 @@ def evolve(bars: list, entries: list, cost: "_se.CostModel", *, folds: int = DEF
         for row in ranking[bucket]:
             d = detail.get(row["id"], {})
             for key in ("stored", "variantsTried", "folds", "skipped", "foldsPositive", "foldsScored",
-                        "shape", "whyNot", "template", "tuned", "needs", "fallbacks"):
+                        "shape", "whyNot", "template", "tuned", "needs", "fallbacks", "ancestry"):
                 if key in d:
                     row[key] = d[key]
     for bucket in ("ranked", "insufficient", "unvalidated", "excluded"):

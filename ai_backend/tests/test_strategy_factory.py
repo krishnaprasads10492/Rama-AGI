@@ -474,5 +474,63 @@ check("the survivor seed genuinely changes which candidates are bred", ev_with !
 check("seed_specs is ignored outside explore='evolved' (no bred candidates in a library run)",
       not any(s["template"].startswith("evolved:") for s in F.candidate_specs(symbol="TEST", seed_specs=[surv])["specs"]))
 
+
+# ═══ evolution v2: a lineage pays for its ancestors (Section 233.1, N2) ═════════════════════════════
+print("\n--- a candidate bred from kept strategies is charged every search along its lineage ---")
+surv_h = SS.validate_spec(surv)["specHash"]
+ANC = {surv_h: {"id": "kept-1", "root": "root-1", "generation": 2, "trials": 500, "compared": 60,
+                "lowerBound": False, "storedOnBar": "2020-06-01"},
+       "h-2": {"id": "kept-2", "root": "root-2", "generation": 0, "trials": 40, "compared": 9,
+               "lowerBound": True, "storedOnBar": "2021-01-04"}}
+check("a candidate with only library parents inherits nothing",
+      F.ancestry_of({"parentHashes": ["library-hash"]}, ANC) is None and F.ancestry_of({}, ANC) is None)
+one = F.ancestry_of({"parentHashes": [surv_h]}, ANC)
+check("one kept parent: its trials, its comparisons, one generation further down",
+      one["ancestorTrials"] == 500 and one["ancestorCompared"] == 60 and one["generation"] == 3
+      and one["parents"] == ["kept-1"] and one["root"] == "root-1", str(one))
+two = F.ancestry_of({"parentHashes": [surv_h, "h-2"]}, ANC)
+check("two kept parents: both lines are charged in full, the safe-side error",
+      two["ancestorTrials"] == 540 and two["ancestorCompared"] == 69, str(two))
+check("the forward check starts after the NEWEST parent was chosen", two["parentStoredOnBar"] == "2021-01-04")
+check("a lower-bound parent makes the child's count a lower bound too", two["lowerBound"] is True and one["lowerBound"] is False)
+check("a parent with no stored-on bar leaves the child's start unknown, never guessed",
+      F.ancestry_of({"parentHashes": [surv_h]}, {surv_h: dict(ANC[surv_h], storedOnBar=None)})["parentStoredOnBar"] is None)
+
+seeded_c = F.candidate_specs(symbol="TEST", explore="evolved", seed_specs=[surv], seed_ancestry={surv_h: ANC[surv_h]})
+heirs = [s for s in seeded_c["specs"] if (s.get("meta") or {}).get("ancestry")]
+check("candidate_specs marks the survivor's children with their ancestry", len(heirs) >= 1, str(len(heirs)))
+check("and only them: every marked child names the survivor's hash as a parent",
+      all(surv_h in (s["meta"]["origin"].get("parentHashes") or []) for s in heirs))
+check("and every child of the survivor is marked",
+      all((s.get("meta") or {}).get("ancestry") for s in seeded_c["specs"]
+          if surv_h in ((s.get("meta") or {}).get("origin") or {}).get("parentHashes", [])))
+
+# Two entries with the SAME spec and the same trades: one carries an ancestry, one does not.
+base_e = F.candidate_specs(symbol="TEST", interval="1d", capital=200000, risk_pct=1.0,
+                           templates=["livermore_breakout"])["specs"][0]
+heir_e = dict(base_e, template="evolved:heir", meta={"name": "HEIR", "claim": {}, "ancestry": dict(one)})
+twin_e = dict(base_e, template="evolved:twin", meta={"name": "TWIN", "claim": {}})
+lin_r = F.evolve(trend_e, [heir_e, twin_e], COST)
+_, heir_row = row_of(lin_r, "evolved:heir")
+_, twin_row = row_of(lin_r, "evolved:twin")
+
+
+def _ntrials(row):
+    return ((row or {}).get("measurement") or (row or {}).get("outOfSample") or {}).get("nTrials")
+
+
+check("both twins are judged", heir_row is not None and twin_row is not None and _ntrials(twin_row) is not None)
+check("the heir's deflation counts its own trials plus the 500 of its lineage",
+      _ntrials(heir_row) == (_ntrials(twin_row) or 0) + 500, f"{_ntrials(heir_row)} vs {_ntrials(twin_row)}")
+check("the heir is compared against this run's 2 candidates plus its ancestors' 60",
+      (heir_row or {}).get("candidatesCompared") == 62 and (twin_row or {}).get("candidatesCompared") == 2,
+      f"{(heir_row or {}).get('candidatesCompared')} / {(twin_row or {}).get('candidatesCompared')}")
+check("the heir's row carries its ancestry, for keep to store",
+      ((heir_row or {}).get("ancestry") or {}).get("parents") == ["kept-1"])
+check("a row with no kept ancestor carries none", (twin_row or {}).get("ancestry") is None)
+heir_ch = ((heir_row or {}).get("measurement") or {}).get("chanceReal")
+twin_ch = ((twin_row or {}).get("measurement") or {}).get("chanceReal")
+check("on identical trades, the heir's chance of being real is never higher than the twin's",
+      heir_ch is None or twin_ch is None or heir_ch <= twin_ch, f"{heir_ch} vs {twin_ch}")
 print(f"\n  {_pass} passed, {_fail} failed\n")
 sys.exit(1 if _fail else 0)

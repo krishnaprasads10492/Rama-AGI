@@ -137,8 +137,24 @@ def _brief(verdict: Optional[dict]) -> Optional[dict]:
 
 # ── Store ─────────────────────────────────────────────────────────────────────
 
+def lineage_of(entry: dict) -> dict:
+    """
+    An entry's lineage (Section 233.1). One kept before lineage was recorded is its own root, and its
+    trials are the most the stored record can vouch for: a lower bound, and flagged as one.
+    """
+    lin = entry.get("lineage")
+    if isinstance(lin, dict) and lin.get("root"):
+        return lin
+    b = entry.get("baseline") or {}
+    compared = int(b.get("candidatesCompared") or 0)
+    n_trials = int((b.get("outOfSample") or {}).get("n_trials") or 0)
+    return {"root": entry.get("id"), "parents": [], "generation": 0,
+            "trials": max(n_trials, compared, 1), "compared": max(compared, 1), "lowerBound": True}
+
+
 def upsert_from_evolution(root: str, row: dict, *, symbol: str, exchange: str, interval: str,
-                          bars: int, last_bar: str, measured_on: Optional[str] = None) -> dict:
+                          bars: int, last_bar: str, measured_on: Optional[str] = None,
+                          lineage: Optional[dict] = None) -> dict:
     """
     Keep a ranked candidate. Re-evolving the SAME frozen strategy updates its baseline; a changed parameter is a
     different id and so a new record, and the old one is left exactly as it was.
@@ -185,9 +201,13 @@ def upsert_from_evolution(root: str, row: dict, *, symbol: str, exchange: str, i
                          "outOfSample": baseline["outOfSample"]}],
             "notes": "",
         }
+        if lineage:
+            entry["lineage"] = dict(lineage, root=lineage.get("root") or sid)
         book["strategies"].append(entry)
         action = "stored"
     else:
+        if lineage:
+            entry["lineage"] = dict(lineage, root=lineage.get("root") or sid)
         entry["baseline"] = baseline
         entry["updatedAt"] = now
         entry["history"].append({"at": now, "kind": "re-evolved", "verdictClass": row["verdictClass"],

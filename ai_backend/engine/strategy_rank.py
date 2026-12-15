@@ -136,13 +136,16 @@ def rank(candidates: Iterable[dict], *, min_trades: int = MIN_TRADES,
     for c in cands:
         oos = c.get("outOfSample")
         ins = c.get("inSample")
+        # A candidate bred from kept strategies is compared against this run AND every search along
+        # its lineage, on the same history (Section 233.1, N2). Everyone else: exactly k, as before.
+        kc = k + max(0, int(c.get("ancestorCompared") or 0))
 
         # 1. Out-of-sample is mandatory. In-sample is never the number that ranks.
         if not oos or oos.get("trades") is None:
             unvalidated.append(_refusal(
                 c, UNVALIDATED,
                 "no out-of-sample verdict. A candidate scored only on the data it was tuned on cannot "
-                "be ranked: the best of many tuned candidates looks excellent by construction.", k))
+                "be ranked: the best of many tuned candidates looks excellent by construction.", kc))
             continue
 
         n = int(oos.get("trades") or 0)
@@ -152,7 +155,7 @@ def rank(candidates: Iterable[dict], *, min_trades: int = MIN_TRADES,
             insufficient.append(_refusal(
                 c, INSUFFICIENT,
                 f"{n} out-of-sample trades, need {min_trades}. Too few to tell skill from luck, so no "
-                f"hit rate is quoted as if it meant something.", k))
+                f"hit rate is quoted as if it meant something.", kc))
             continue
 
         # 3. THE PROFIT GATE. A requirement, so a failure excludes with its reason.
@@ -166,19 +169,19 @@ def rank(candidates: Iterable[dict], *, min_trades: int = MIN_TRADES,
             excluded.append(_refusal(
                 c, EXCLUDED,
                 f"cost-adjusted expectancy {'is not defined' if exp is None else f'{exp:.2f}% per trade'}"
-                f" out of sample. It does not make money after costs.{note}", k))
+                f" out of sample. It does not make money after costs.{note}", kc))
             continue
 
         if require_demonstrated and not oos.get("passed"):
             excluded.append(_refusal(
                 c, EXCLUDED,
                 "positive expectancy out of sample, but the edge is not distinguishable from the best "
-                "of its own search, and this ranking was asked to require that.", k))
+                "of its own search, and this ranking was asked to require that.", kc))
             continue
 
         # 4. Admitted. Everything master needs to weigh it, and the claim kept apart from the measure.
         hit = _hit(oos)
-        ceiling = selection_noise_ceiling(oos.get("breakeven_win_rate"), n, k)
+        ceiling = selection_noise_ceiling(oos.get("breakeven_win_rate"), n, kc)
         gap = None
         if _hit(ins) is not None and hit is not None:
             gap = (_hit(ins) - hit) * 100.0
@@ -195,7 +198,7 @@ def rank(candidates: Iterable[dict], *, min_trades: int = MIN_TRADES,
             "largeGap": gap is not None and abs(gap) >= LARGE_GAP_POINTS,
             "selectionNoiseHitRate": ceiling,
             "exceedsSelectionNoise": ceiling is not None and hit is not None and hit > ceiling,
-            "candidatesCompared": k,
+            "candidatesCompared": kc,
         }
         ranked.append(row)
 
