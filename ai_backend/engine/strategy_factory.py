@@ -179,6 +179,7 @@ def ancestry_of(origin: dict, seed_ancestry: Optional[dict]) -> Optional[dict]:
         # The newest parent: its bars are the last ones any ancestor was chosen on.
         "parentStoredOnBar": max(bars) if len(bars) == len(kept) else None,
         "lowerBound": any(a.get("lowerBound") for a in kept),
+        "change": origin.get("change"),          # the generator's own words, for the journal (234.5)
     }
 
 

@@ -33,12 +33,14 @@ try:                                    # pragma: no cover - import shape, not l
     from . import strategy_book as _book
     from . import strategy_eval as _se
     from . import strategy_factory as _factory
+    from . import strategy_journal as _journal
     from . import strategy_spec as _ss
 except Exception:                       # pragma: no cover
     import costs as _costs
     import strategy_book as _book
     import strategy_eval as _se
     import strategy_factory as _factory
+    import strategy_journal as _journal
     import strategy_spec as _ss
 
 RUN_CACHE_SIZE = 8                      # evolve runs kept so master can Keep from them; process lifetime only
@@ -316,7 +318,8 @@ def keep(root: str, run_id: str, *, ids: Optional[list] = None, demonstrated: bo
                 lineage["enteredOn"] = gate["evidence"]
             res = _book.upsert_from_evolution(root, row, symbol=run["symbol"], exchange=run["exchange"],
                                               interval=run["interval"], bars=run["bars"], last_bar=run["lastBar"],
-                                              measured_on=run["measuredOn"], lineage=lineage)
+                                              measured_on=run["measuredOn"], lineage=lineage,
+                                              origin_change=(anc or {}).get("change"))
             if res.get("ok"):
                 kept.append(dict(res, template=tid))
             else:
@@ -324,6 +327,42 @@ def keep(root: str, run_id: str, *, ids: Optional[list] = None, demonstrated: bo
     except _book.BookCorrupt as exc:
         return dict(_book_error(exc), kept=kept, skipped=skipped)
     return {"ok": True, "kept": kept, "skipped": skipped}
+
+
+# ── The journal (Section 234.5) ───────────────────────────────────────────────
+
+def journal_view(root: str, *, strategy_id: Optional[str] = None, limit: int = 200) -> dict:
+    """Every recorded change, newest first; one strategy's when an id is given."""
+    try:
+        return _journal.timeline(root, strategy_id, limit)
+    except Exception as exc:
+        return {"ok": False, "reason": f"the journal could not be read: {type(exc).__name__}: {exc}"}
+
+
+def replace(root: str, from_id: str, to_id: str, *, reason: str, from_date: Optional[str] = None) -> dict:
+    """
+    Master's act: "from this date, use B instead of A, because ...". Recorded on both timelines. The
+    book is not changed and nothing is retired: retiring A is a separate decision, still his.
+    """
+    text = str(reason or "").strip()
+    if not text:
+        return {"ok": False, "reason": "a replacement needs master's reason; it is what the record is for"}
+    if from_id == to_id:
+        return {"ok": False, "reason": "a strategy cannot replace itself"}
+    day = str(from_date or _dt.datetime.now(_dt.timezone.utc).date().isoformat()).strip()
+    try:
+        _dt.date.fromisoformat(day)
+    except ValueError:
+        return {"ok": False, "reason": f"{day!r} is not a date (YYYY-MM-DD)"}
+    try:
+        old, new = _book.get(root, from_id), _book.get(root, to_id)
+    except _book.BookCorrupt as exc:
+        return _book_error(exc)
+    if old is None or new is None:
+        return {"ok": False, "reason": "both strategies must be in the book"}
+    a = _journal.on_master_act(root, old, "replaced", text, extra={"replacedBy": to_id, "fromDate": day})
+    b = _journal.on_master_act(root, new, "replaces", text, extra={"replaces": from_id, "fromDate": day})
+    return {"ok": True, "fromDate": day, "events": [a["id"], b["id"]]}
 
 
 # ── The book ──────────────────────────────────────────────────────────────────

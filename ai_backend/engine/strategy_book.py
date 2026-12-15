@@ -33,11 +33,25 @@ from typing import Optional
 try:                                    # pragma: no cover - import shape, not logic
     from . import strategy_eval as _se
     from . import strategy_spec as _ss
+    from . import strategy_journal as _journal
 except Exception:                       # pragma: no cover
     import strategy_eval as _se
     import strategy_spec as _ss
+    import strategy_journal as _journal
 
 SCHEMA = 1
+
+
+def _journalled(result: dict, write) -> dict:
+    """
+    Write the journal AFTER the book's own save (Section 234.5). A failed journal write does not undo
+    the book write; it is put on the result so the failure is visible rather than silent.
+    """
+    try:
+        write()
+    except Exception as exc:                # the record is incomplete, and the caller is told so
+        result["journalError"] = f"{type(exc).__name__}: {exc}"
+    return result
 FILE = "book.json"
 HISTORY_CAP = 40                        # measurements kept per strategy: bounded, newest last
 MIN_FORWARD_TRADES = 10                 # below this a forward record is shown but not judged
@@ -154,7 +168,7 @@ def lineage_of(entry: dict) -> dict:
 
 def upsert_from_evolution(root: str, row: dict, *, symbol: str, exchange: str, interval: str,
                           bars: int, last_bar: str, measured_on: Optional[str] = None,
-                          lineage: Optional[dict] = None) -> dict:
+                          lineage: Optional[dict] = None, origin_change: Optional[str] = None) -> dict:
     """
     Keep a ranked candidate. Re-evolving the SAME frozen strategy updates its baseline; a changed parameter is a
     different id and so a new record, and the old one is left exactly as it was.
@@ -208,6 +222,7 @@ def upsert_from_evolution(root: str, row: dict, *, symbol: str, exchange: str, i
     else:
         if lineage:
             entry["lineage"] = dict(lineage, root=lineage.get("root") or sid)
+        before = copy.deepcopy(entry.get("baseline"))
         entry["baseline"] = baseline
         entry["updatedAt"] = now
         entry["history"].append({"at": now, "kind": "re-evolved", "verdictClass": row["verdictClass"],
@@ -215,7 +230,12 @@ def upsert_from_evolution(root: str, row: dict, *, symbol: str, exchange: str, i
         entry["history"] = entry["history"][-HISTORY_CAP:]
         action = "updated"
     _save(root, book)
-    return {"ok": True, "id": sid, "action": action, "status": entry["status"]}
+    result = {"ok": True, "id": sid, "action": action, "status": entry["status"]}
+    if action == "stored":
+        parents = (entry.get("lineage") or {}).get("parents") or []
+        parent = next((x for x in book["strategies"] if parents and x["id"] == parents[0]), None)
+        return _journalled(result, lambda: _journal.on_stored(root, entry, parent, origin_change))
+    return _journalled(result, lambda: _journal.on_remeasured(root, entry, before))
 
 
 def list_all(root: str, *, include_retired: bool = False) -> list:
@@ -240,7 +260,8 @@ def retire(root: str, sid: str, reason: str = "") -> dict:
     e["history"].append({"at": e["updatedAt"], "kind": "retired", "note": e["notes"]})
     e["history"] = e["history"][-HISTORY_CAP:]
     _save(root, book)
-    return {"ok": True, "id": sid, "status": RETIRED}
+    return _journalled({"ok": True, "id": sid, "status": RETIRED},
+                       lambda: _journal.on_master_act(root, e, "retired", e["notes"] or "retired by master"))
 
 
 def restore(root: str, sid: str) -> dict:
@@ -252,18 +273,21 @@ def restore(root: str, sid: str) -> dict:
     e["updatedAt"] = _now_iso()
     e["history"].append({"at": e["updatedAt"], "kind": "restored"})
     _save(root, book)
-    return {"ok": True, "id": sid, "status": WATCH}
+    return _journalled({"ok": True, "id": sid, "status": WATCH},
+                       lambda: _journal.on_master_act(root, e, "restored", "restored to watch by master"))
 
 
 def remove(root: str, sid: str) -> dict:
     """Deleting is a separate act from retiring, and only master's. A retired record is kept for the history."""
     book = load(root)
-    before = len(book["strategies"])
-    book["strategies"] = [x for x in book["strategies"] if x["id"] != sid]
-    if len(book["strategies"]) == before:
+    gone = next((x for x in book["strategies"] if x["id"] == sid), None)
+    if gone is None:
         return {"ok": False, "reason": "no such strategy"}
+    book["strategies"] = [x for x in book["strategies"] if x["id"] != sid]
     _save(root, book)
-    return {"ok": True, "id": sid}
+    return _journalled({"ok": True, "id": sid},
+                       lambda: _journal.on_master_act(root, gone, "removed",
+                                                      "deleted from the book by master; its journal is kept"))
 
 
 # ── Update: the forward test ──────────────────────────────────────────────────
@@ -328,6 +352,7 @@ def refresh(root: str, sid: str, bars: list, cost: "_se.CostModel", *, measured_
     fwd = forward_test(e, bars, cost)
     now = measured_on or _now_iso()
     prior = e["status"]
+    prior_state = _journal.state_of(e)
     status = classify(fwd)
     e["current"] = {"measuredOn": now, "lastBar": bars[-1]["date"] if bars else None,
                     "forwardBars": fwd["forwardBars"], "forwardTrades": fwd["trades"],
@@ -338,9 +363,11 @@ def refresh(root: str, sid: str, bars: list, cost: "_se.CostModel", *, measured_
                          "expectancyPct": (fwd.get("verdict") or {}).get("expectancy_pct")})
     e["history"] = e["history"][-HISTORY_CAP:]
     _save(root, book)
-    return {"ok": True, "id": sid, "status": status, "changedFrom": prior if prior != status else None,
-            "forward": {k: fwd[k] for k in ("forwardBars", "trades") if k in fwd},
-            "proposeRetire": status == DECAYING}
+    result = {"ok": True, "id": sid, "status": status, "changedFrom": prior if prior != status else None,
+              "forward": {k: fwd[k] for k in ("forwardBars", "trades") if k in fwd},
+              "proposeRetire": status == DECAYING}
+    return _journalled(result, lambda: _journal.on_forward(root, e, prior, prior_state["forwardTrades"],
+                                                           prior_state["expectancyPct"]))
 
 
 def is_stale(entry: dict, today: Optional[_dt.date] = None) -> bool:

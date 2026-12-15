@@ -1871,6 +1871,8 @@ authenticated **Master session**, not merely an open store.
 | 198 | Using other applications' capabilities: the security model, written before the first adapter | decided, nothing built | Section 168. Master: "integrate apps directly ... auto-check online for various upgrades ... secure and safe is top most non-negotiable." RESEARCHED: MCP is the standard, and it enforces no security at the protocol level; the named attack classes are tool poisoning, rug pulls, tool shadowing, confused deputy, token passthrough, session hijacking, SSRF via connectors and rogue server registration, with NSA guidance published. DECIDED: capability not code, approval PINNED by manifest digest so a rug pull disables itself, least privilege per adapter, no credential passthrough, outbound through the one client with a host allowlist, tool output is DATA and may never be executed or alter policy, and "auto-check" means auto-REPORT (I6). NEXT: master picks the first adapter; the model is the gate it must pass. |
 | 199 | The ten avatars as a capability taxonomy, and the gap it exposes | decided; it reorders the work | Section 169. Master: "Do the analysis of avatars and their capabilities in deep and make sure the capabilites of ASI are aligned." MAPPED all ten to real subsystems with honest status: Kurma, Narasimha, Vamana, Parashurama, Rama and Buddha are REAL; Varaha, Krishna and Kalki are PARTIAL; **Matsya is MISSING** - there is no copy of the record anywhere but one machine, and Varaha (restore), Kalki (reset to known-good) and Matsya all depend on it. Narasimha names what this project actually does best: finding rules that are true in form and false in effect. NEXT: build Matsya (ciphertext-only replication, Section 159.3 D7's shape) BEFORE anything in Section 168, because three functions depend on it. |
 | 200 | White-hat capability: one place that says what is exposed about this installation, with no outward reach | done | Section 170. Master: "start implementation. Item denied to build - consider whitehat capability to mitigate threats/blackhat situations." Taken as the defensive form of Section 167's protect mandate. BUILT: `lib/threatPosture.cjs` - pure, no HTTP client, no `net`, no `child_process`, writes nothing, so it cannot become a scanner by a later edit - consolidating nine signals that all existed and were never read together (unpatched or EOL Node, tripwire mismatch, credential in a remote URL, refused or expired token, unreadable vault, weak vault KDF, secrets in .env, critical/high advisories). A missing signal reports as `unknown`, never `clear`. REFUSED permanently: scanning, probing, exploitation, retaliation, auto-remediation. Wired into `start.cjs --diagnose` (Rama.bat option 4). `scripts/verifyThreatPosture.cjs` 67 checks 0 failures; 25 mutations all killed. Its own tests found two real defects: an all-unknown assessment rolled up to `clear` (fixed by adding the `unknown` rung), and no test pinned a finding severity so a downgrade of `credential-in-remote` survived (fixed by asserting the whole severity table). Real run reports `compromised` for the known-true tripwire state plus 3 honest unknowns - no false positives. NOT verified: `vault-unreadable` has no live coverage (no vault on this machine) and the `audit` signal is always `unknown` without the registry. See Section 170.5. NEXT: Matsya - ciphertext-only backup and replication (Section 169 gap) before any Section 168 adapter. |
+| 293 | P1: the strategy journal - every strategy created, changed, measured, upgraded, declined, retired or replaced, and why | engine core done + verified on 3.14; route, bridge and UI NOT built yet | SECTION 234.5, 234.6. BUILT: `strategy_journal.py` (append-only events with field-level changes, reasons with their numbers, the composition card with no invented weight, a refused event without a reason); the book journals at every writer after its own save, with `journalError` on the result if the journal fails; `replace` and `journal_view` in the service. VERIFIED: test_strategy_journal 42/0, 8 named mutations killed, the strategy chain and neighbouring Node suites green. NEXT: GET /strategy/journal and POST /strategy/replace, their bridge channels and preload members (verifyStrategyBook pins the set), and a journal timeline per strategy in EvolvePanel with a "replace with…" action that asks for the reason and the date. |
+| 292 | Master's directive: the strategy record, the ₹2,000 daily goal, waking Rāma with the Ollama key, tracking Rāma's evolution, premium after ₹5 lakh a month | designed; P1 being built (row 293); decisions D-a to D-g open (234.4) | SECTION 234. Seven requirements restated against what exists (234.1). Honest limits stated (234.2): no strategy can promise ₹2,000 a day, the goal implies a return that depends on master's capital, "capital cannot be wasted" becomes a daily loss limit, Rāma places no orders, and master's orders and P&L are private so a cloud model sees public inputs only. Five phases (234.3). NEXT: master answers D-a to D-g; P1 needs none of them. |
 | 291 | T5: evolution v2 - a lineage pays for its ancestors, only live strategies seed, forward-only entry, visible lineage | done + verified on 3.14 and Node; keep route's loader not run through FastAPI (needs T3) | SECTION 233. Approved in 229.1 (Q2). BUILT: parent spec hashes in strategy_candidates; watch/holding-only seeds, two per lineage, and an ancestry map in strategy_service; ancestors' trials added to a descendant's deflation (strategy_factory) and their comparisons to its selection-noise ceiling (strategy_rank); a lineage on every kept entry, with a flagged lower bound for older ones (strategy_book); a descendant kept only after 10 paying trades on the bars after its parent was kept; the lineage line in EvolvePanel via evolveModel. VERIFIED: rank 65/0, candidates 29/0, factory 159/0, service 89/0, verifyEvolve 93/0; 8 named mutations killed; whole verify:strategy chain and neighbours green; npm run build exit 0 (233.3). T3 still held for master's own words (233.1). NEXT: T6 - one engine data location, delta blobs, learned-state manifest, vector memory and nucleus travelling, and the completeness suite (Section 227.7, rows 284 and 285). |
 | 290 | T2: foul-play v1.1 and dharma v1.1 - unread is never clean, price bands and locked circuits, interval awareness, post-pump collapse, display label, satya on real evidence | done + verified on 3.14; not yet wired into the signal path (needs T3) | SECTION 232. Approved in 229.1 (Q2, Q5). BUILT: tri-state patterns with `unknowns`/`notApplicable`/`complete`, and a clean level only when every applicable pattern was read (stricter than D-3 proposed); band and locked-circuit ladder; same-time-of-day intraday baselines and per-session turnover; post-pump-collapse with a `collapse` stage; `label` and `key` on every assessment; dharma's `unread` concern, evidence-based satya (n, Brier, hit rate; unmeasured below 20; caution at Brier 0.25; wrong-key evidence refused); `outcomes.stats` reports `scored`. VERIFIED: test_foulplay 65/0 (was 30), test_dharma 48/0 (was 27), 8 named mutations killed with bytecode caching off, neighbouring suites green (232.3). NEXT: T3, the engine runtime on Python 3.14 inside Rāma's own folder (Section 227.0, row 279), which every wire-in waits on. |
 | 289 | T1: a SHORT is graded on its own edge (D-2) | done + verified on 3.14 (stdlib part); the numpy-dependent dispatcher rows NOT RUN here | SECTION 231. Master: "now check the spec file start to incorporate changes" (229.1). FOUND while checking the proposed fix: flipping inside `_build_signal` would also invert the options breakeven term and a put's |Δ|, and the adaptive weight (measured on issued claims) was scaling P(up), which shrank longs, inflated shorts and could turn a long view short. BUILT: stdlib `signal_math.py` (trade_edge, blended_edge, barrier, grades, scorable_claim, EDGE_RULE 1); all four dispatcher builders form the edge before blending and before the mode adjustment; `edgeRule` on every signal and record; pre-rule shorts left in the log and out of `stats`. VERIFIED: test_signal_math 30/0 (planted short 63% B), 3 named mutations killed, neighbouring Python and Node suites green (231.3). NEXT: T2, foulplay v1.1 and dharma v1.1 (Section 227.2, row 282); the dispatcher rows of test_signal_math run once T3 gives the engine a runtime. |
@@ -27346,3 +27348,105 @@ Run here on Python 3.14.4 and Node:
 - The keep route's new loader argument has not been run through FastAPI. `main.py` needs the engine runtime (T3); `test_strategy_routes_static` reads it and passes.
 - The panel line has not been seen rendered.
 - No real book exists on this machine, so the legacy lower bound is proven on built entries only.
+
+---
+
+## SECTION 234 — The strategy record, the day's goal, and waking Rāma (master's directive of 2026-12-14)
+
+### 234.1 What master asked, restated
+
+Master, verbatim in part: "we need to have record of various strategies created and modified, modified date, modification, any strategy losing value-- any orders based on strategy; strategy upgradation/decline or change of strategy from the on date due reason ... strategy cooked based on various indicators, news and their individual weightage in the strategy, type of instrument they are relevant, strategies utilised --projection done on the day--> current situation ... MASTER'S CAPITAL CANNOT BE WASTED, A MIN PROFIT OF 2K after deducting the charges etc should be the goal for the day. WAKEUP RAMA using the Available AI Resources ollam key that I've provided, it needs to done from UI and RAMA evolution should be tracked. if needed create small tables ... once our profilt reaches to 5 Lakh rupees every month then we can afford premium services."
+
+Read as seven requirements:
+
+| # | Requirement | What exists today | Gap |
+|---|---|---|---|
+| R1 | A record of every strategy: created, modified (when, what changed, why), declining, upgraded, replaced from a date with the reason | `strategy_book` keeps a per-entry `history` (stored, re-evolved, forward-test, retired, restored), capped at 40, with no field-level change and no reason beyond a retire note | An append-only journal with the change itself and the reason, never capped, and a "replaced by" event |
+| R2 | What each strategy is made of: indicators, parameters, news, each one's weight, which instruments it suits | The spec's entry blocks and exits; `indicator_attribution` measures per-indicator contribution for signals, not for a kept strategy's blocks | A composition card per strategy. A weight is shown only where it was measured (permutation, sample, window); otherwise "not measured" (N4, claimGate) |
+| R3 | The projection made on the day, then what actually happened | `projection.project` computes a cone on request and stores nothing; `outcomes` records and resolves signals | A day record: what was projected and signalled that day, resolved against the bars that followed |
+| R4 | Orders placed on a strategy | Kite account reads (`/orders`, `/trades`, read-only, Section 213); no link from an order to a strategy | Each fill linked to the strategy that suggested it, and the strategy's real P&L after charges |
+| R5 | ₹2,000 a day net of charges as the goal; master's capital must not be wasted | `costs.py` has real Indian charges; `ledger.derive` computes P&L | A daily goal tracker with a daily loss limit |
+| R6 | Wake Rāma with the Ollama key, from the UI, and track Rāma's evolution | The keyed Ollama Cloud path (Section 131) and the conversation role exist; 0 of 21 decision points call a model (`docs/research/JEV_EVALUATION.md`); `egressBoundary` blocks private payloads from leaving the machine | A model-backed daily review, started from the UI and scheduled, and a timeline of Rāma's own evolution |
+| R7 | Free services until profit reaches ₹5 lakh a month | `resourceCatalog` separates free and premium | A premium gate on measured monthly profit |
+
+### 234.2 What Rāma will be honest about
+
+- **No strategy can promise ₹2,000 a day.** The goal is tracked and every number is shown net of real charges. Rāma never adds a trade or sizes up to reach it: chasing a daily figure after a loss is the post-loss escalation the behaviour monitor exists to catch (227.4), and SEBI measured 87.7% of individual F&O traders losing money in FY26 (225.1).
+- **The goal depends on capital.** ₹2,000 over about 250 sessions is about ₹5 lakh a year. On ₹5 lakh of capital that is roughly 100% a year; on ₹25 lakh, roughly 20%. Rāma shows master the return the goal implies on his actual capital, read from Kite funds.
+- **"Capital cannot be wasted" becomes a daily loss limit**, the protective half of a daily target. When it is reached, Rāma counsels stopping for the day. It annotates and never blocks (223.9).
+- **Rāma places no orders.** Section 212's B and C are not built, and C waits on I6 and 167.3 D1. "Orders based on strategy" means orders master places, read from Kite and linked.
+- **Master's orders and P&L are private.** `egressBoundary` stops a private payload from leaving the machine, so a cloud model reviews only public inputs (bars, news, strategy rules) unless master changes that boundary himself.
+
+### 234.3 The phases
+
+| Phase | Content | Runs here | Waits on |
+|---|---|---|---|
+| P1 | **Strategy journal**: append-only events for every book change, with the field-level change and the reason; a composition card per strategy; "replaced by A from date D because …" as master's act; the journal shown per strategy | stdlib engine, then route and UI | — |
+| P2 | **Day record**: each session, what was projected and signalled, resolved later against what happened; scheduled, no master action | engine | T3 (projection needs pandas) |
+| P3 | **Orders, P&L and the goal**: Kite fills linked to strategies, net P&L after real charges, ₹2,000 goal and daily loss limit, the month's total | node (Kite reads) and engine | D-a to D-d below |
+| P4 | **Rāma awake**: a model-backed daily review of the journal and the day record, proposals for strategy changes (master approves, I6), started from the UI and scheduled; Rāma's own evolution timeline | node, Ollama Cloud | D-e |
+| P5 | **Premium gate**: paid resources proposed only after the measured threshold | node | P3, D-f |
+
+### 234.4 Decisions for master
+
+| # | Decision | Recommendation | Reversible |
+|---|---|---|---|
+| D-a | Daily loss limit | ₹2,000 by default, the mirror of the goal, master-tunable; counsel only | yes |
+| D-b | Linking an order to a strategy | Rāma proposes the link (same symbol and direction within the signal's validity window); master confirms or corrects in the UI | yes |
+| D-c | Where orders, P&L and the goal live | An encrypted `dataStore` domain, carried by Matsya (the 221 idiom), not plaintext like the ledger | yes |
+| D-d | Capital for the goal arithmetic | Read from Kite funds; master can override | yes |
+| D-e | Cloud model and private data | Public inputs only to Ollama Cloud. Master's P&L is reviewed by a local model when one is present, or by rules alone. Changing this is a trust-boundary change and needs master's own words | boundary: master's words only |
+| D-f | "₹5 lakh every month" | Three consecutive calendar months of at least ₹5 lakh realised profit net of charges; Rāma then proposes paid services and master approves each | yes |
+| D-g | T3, the engine runtime in Rāma's folder (P2 and mark-to-market need it) | Build it, from the ENGINE button's own path | install: master's words only |
+
+P1 needs none of these and is built first.
+
+### 234.5 P1, the strategy journal: the decisions, written before building
+
+- **One append-only file**, `journal.jsonl`, beside `book.json` in the `_strategies` directory that Matsya already carries (223.10). An event is never edited or removed. Deleting a strategy from the book leaves its journal, so the record of what was tried survives. There is no cap: the book's `history` keeps 40 entries, and the journal is where the rest lives.
+- **An event** is `{id, at, strategyId, name, kind, summary, changes, reason, state, key}`:
+  - `changes` is a list of `{field, from, to}`;
+  - `reason` is `{by: "rule" | "master", text, numbers}`, so a rule's verdict carries the figures it used;
+  - `state` is the strategy's status and forward record at that moment;
+  - `key` is the `EXCHANGE:SYMBOL@interval` measurement key.
+- **Kinds:**
+  - `created`, with the composition card as it was when kept;
+  - `descended`, for a child, with what changed from its kept parent: the generator's own description plus a field-level diff;
+  - `re-measured`, when the same strategy is evolved again, with the baseline figures that moved;
+  - `forward-test`, only when the forward trade count, the expectancy or the status changed, so a daily refresh does not write a line a day for nothing;
+  - `upgraded` and `declined`, when the status moves up or down the order decaying < watch < holding, with the numbers that moved it;
+  - `retired`, `restored` and `removed`, as master's acts;
+  - `replaced` and `replaces`, when master replaces one strategy with another from a date for a reason he gives. A reason is required. Nothing is retired automatically.
+- **The book writes the journal at its own writers** (keep, retire, restore, remove, refresh), after its own save. A journal write that fails does not undo the book write: the result carries `journalError`, so the failure is visible rather than silent.
+- **The composition card** lists the entry blocks with their parameters, the entry rule (all or any), the exits, side, interval, instrument and sizing. Each block's contribution reads "not measured" until a measurement exists (P2, P4). No weight is invented (N4; claimGate forbids an unmeasured percentage).
+- **The route, bridge and UI** for reading the journal and recording a replacement follow the engine core, the same way 223.11 to 223.15 landed engine-first.
+
+### 234.6 P1 engine core: built and verified
+
+**Built.**
+- `ai_backend/engine/strategy_journal.py` (new, stdlib) provides:
+  - `spec_changes`, with blocks matched by id, so reordering is not a change, and with the sweep and the display name ignored;
+  - `measurement_changes`, `composition` and `append`. `append` refuses an unknown kind or an event without a reason;
+  - `read`, which counts a torn line as unreadable instead of failing, and `timeline`;
+  - the book's event writers `on_stored`, `on_remeasured`, `on_forward` and `on_master_act`.
+- `strategy_book.py` journals at keep, re-evolve, refresh, retire, restore and remove, after its own save, through `_journalled`, which puts any journal failure on the result as `journalError`. `upsert_from_evolution` gains `origin_change`, and `remove` now finds the entry before dropping it so the event can name it.
+- `strategy_factory.ancestry_of` carries the generator's `change` text.
+- `strategy_service.py` adds `journal_view` and `replace(from_id, to_id, reason, from_date)`. The keep path passes `origin_change`.
+- `npm run verify:journal` was added.
+
+**Verified here** (Python 3.14.4):
+- `test_strategy_journal` **42 passed, 0 failed**. The rows cover:
+  - a parameter change and an exit change named with old and new values; reordering is not a change; an added indicator is named; the sweep and the name are ignored;
+  - the composition card with labels and parameters, every contribution "not measured", and no weight or percentage anywhere;
+  - keep writes `created` with the card, key, reason and state; a child also writes `descended`, with the field changes from its parent and the generator's reason;
+  - a re-evolve writes `re-measured` with the trades, win rate and last bar that moved, and nothing when nothing moved;
+  - a refresh of bollinger reversion on the test series writes a `forward-test` and then `declined` (watch → decaying), with "does not pay after costs" and a negative expectancy; refreshing again on the same bars writes nothing;
+  - watch → holding is `upgraded`, and holding → watch is `declined`;
+  - retire, restore and remove are recorded in master's words, and the journal survives the removal;
+  - `replace`: no reason, itself, a bad date, or a missing strategy is refused; a good one is recorded on both strategies with the date and the reason, and retires nothing;
+  - the file is append-only, a torn line is counted, and the timeline reads newest first and per strategy;
+  - when the journal cannot be written, the book change still lands and the result carries `journalError`.
+- **Eight named mutations, all killed**: refresh not journalled; a decline called an upgrade; dedupe removed; blocks matched by position; reason not required; journal error swallowed; replace without a reason; an invented weight. Bytecode caching was off, all files were restored byte-identical, and the suite was re-run green.
+- **Unchanged and green**: the whole `verify:strategy` chain (factory 159, service 89, routes 32, candidates 29, rank 65, eval 114, spec 243, library 149, attribution 35, datasets 84), verifyStrategyBook 50, verifyEvolve 93, verifyMatsya 129, verifyCommentCensus 121, verifyClaimGate 129, verifyChartSessions 109, verifyMarketClock 134, verifyInvariants all pass.
+
+**Not yet built:** the route, the bridge channel and the UI for reading the journal and recording a replacement. Until they exist, the journal is written but master cannot see it from the app.
