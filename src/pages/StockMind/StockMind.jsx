@@ -14,6 +14,7 @@ import KiteLive from './KiteLive.jsx';
 import KiteConnectBanner from './KiteConnectBanner.jsx';
 import TodayPanel from './TodayPanel.jsx';
 import { WORKSPACES, VIEWS, DEFAULT_WORKSPACE, showsInstrumentForm } from './workspacesModel.js';
+import { TOOLS_OPEN_BY_DEFAULT, TOOLS_LABEL, TOOLS_HINT, TOOLS_SECTIONS, toolsSummary } from './toolsModel.js';
 import DatasetPanel, { SnapshotBanner } from './DatasetPanel.jsx';
 import { createSequence, isUnsaved, unsavedBadge, LABELS, TIPS } from './datasetModel.js';
 import HelpPanel from './HelpPanel.jsx';
@@ -45,7 +46,7 @@ import {
  */
 const OPEN_INTERVAL = '30m';
 import { riskBudget, whyCannotPredict } from './positionMath.js';
-import { FS } from '@config/type.js';
+import { FS, LH } from '@config/type.js';
 
 /**
  * StockMind — market intelligence panel.
@@ -202,6 +203,8 @@ export default function StockMind() {
   // Five workspaces rather than one long scroll (Sections 79, 240). StockMind opens on TODAY, which
   // answers what master comes to learn first: the day against its goal, and what needs him.
   const [tab, setTab] = useState(DEFAULT_WORKSPACE);
+  // TOOLS, the drawer beside the content (Section 241). Closed by default, so the chart has the width.
+  const [toolsOpen, setToolsOpen] = useState(TOOLS_OPEN_BY_DEFAULT);
   // The four faces of one activity (Section 105): what a rule says NOW, the same rule over history,
   // the forward range, and the evidence under all three.
   const [strat, setStrat] = useState('now');
@@ -566,6 +569,8 @@ export default function StockMind() {
     () => riskBudget(capital, riskPct, lastClose, held?.thesis?.stopPrice ?? null),
     [capital, riskPct, lastClose, held?.thesis?.stopPrice],
   );
+  // The money in effect, said on the instrument bar while TOOLS is closed (Section 241).
+  const summary = toolsSummary(budget);
 
   // One sentence for why Generate Signals cannot run, so the greyed-out button is never a mystery.
   const cannotPredict = useMemo(() => whyCannotPredict({
@@ -649,7 +654,9 @@ export default function StockMind() {
         ))}
       </div>
 
-      <div style={{ flex: 1, overflow: 'auto', padding: '20px', display: 'flex', flexDirection: 'column', gap: '16px' }}>
+      {/* The content and, beside it, the TOOLS drawer (Section 241). `minWidth: 0` lets the chart narrow. */}
+      <div style={{ flex: 1, display: 'flex', minHeight: 0 }}>
+      <div style={{ flex: 1, minWidth: 0, overflow: 'auto', padding: '20px', display: 'flex', flexDirection: 'column', gap: '16px' }}>
 
         {/* TODAY: the day against its goal, what needs master, the kept strategies (Section 240). A
             setup problem is said here once, as a banner leading to SETUP, instead of in every panel. */}
@@ -657,283 +664,146 @@ export default function StockMind() {
           <TodayPanel currentUser={currentUser} canView={canView} engine={engine} onOpen={setTab} />
         )}
 
-        {/* The instrument form shows only where an instrument is being chosen (Section 240). */}
+        {/* The instrument bar shows only where an instrument is being chosen (Sections 240, 241). */}
         {showsInstrumentForm(tab) && (<>
 
-        {/* ── The request form, in three labelled groups (Section 104) ──────────────────────────
-            IT WAS ONE UNDIFFERENTIATED GRID of six fields over a flat row of four buttons, which
-            reads as a wall rather than as a sequence. Master asked for the screens to be simplified
-            by grouping, and the research answer is progressive disclosure: put the few controls that
-            serve most tasks first, and defer the rest behind one clearly-labelled click.
-
-            So the groups are WHAT (instrument, exchange), MONEY (capital, risk, base price) and then
-            ACTIONS — and the expert controls (direction filter, exact bar count) move into a
-            collapsed ADVANCED row. Nothing is removed; a novice sees five fields instead of eight,
-            and an expert pays one click. */}
-        <div className="hud-card" style={{ padding: '16px', display: 'flex', flexDirection: 'column', gap: '12px' }}>
-          <div style={{ display: 'flex', alignItems: 'center', gap: '10px', flexWrap: 'wrap' }}>
-            <div className="section-label">1 · WHAT ARE YOU LOOKING AT</div>
-            <InfoTip id="instrument" />
-            <span style={{ flex: 1 }} />
-            <button type="button" className="btn btn-sm" onClick={() => setTab('help')}
-                    title="Every field on this page, explained, plus a glossary">
-              ? new here
-            </button>
-          </div>
-          {/* 260px floor: these cells hold inputs, not labels — the widest of the four grids. */}
-          <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(260px, 1fr))', gap: '12px' }}>
-            {/* SYMBOL IS A SEARCH (Section 102). Master's objection to the previous version was
-                exact: a curated dropdown of fifty names plus a raw text box cannot answer "what is
-                Reliance Power called", which is the question a picker exists for. This asks the
-                provider, falls back to Rāma's own list when the engine cannot be reached, and still
-                commits free text on Enter (I11). Picking a result also sets the exchange, because
-                the exchange is a property of the instrument rather than an independent choice —
-                master could previously pick RELIANCE with NASDAQ and get nothing back. */}
-            <div>
-              <div style={{ fontSize: FS.dense, color: 'var(--muted)', marginBottom: '4px' }}>
-                <label htmlFor="stockmind-symbol">INSTRUMENT</label>
-              </div>
-              <SymbolSearch
-                id="stockmind-symbol"
-                value={sym}
-                exchange={exchange}
-                inventory={inventory}
-                onPick={({ symbol: s, exchange: ex }) => {
-                  setSymbol(s);
-                  if (ex && ex !== exchange) setExchange(ex);
-                }}
-                ariaLabel="Search for a stock, index, ETF, currency or crypto"
-              />
-              <div style={{ fontSize: FS.dense, color: 'var(--muted)', marginTop: '2px' }}>
-                {heldHere
-                  ? '● Rāma already holds bars for this one'
-                  : 'Type a name or a ticker. Any market.'}
-              </div>
+        {/* ── THE INSTRUMENT BAR (Section 241) ─────────────────────────────────────────────────────
+            Master: "keep things in UI unclustered and un congested." The request form was one card of
+            three numbered groups and fourteen controls above every chart (Section 104 had grouped it,
+            which helped reading but not room). What changes on nearly every visit is the instrument,
+            so the instrument stays in view with its live price and the one primary act. Money, data
+            and news are in TOOLS, a drawer beside the content, closed by default (238.3). Nothing is
+            removed (I11), and the money in effect is said on this bar while the drawer is closed. */}
+        <div className="hud-card" style={{ padding: '10px 14px', display: 'flex', alignItems: 'flex-end',
+          gap: '12px', flexWrap: 'wrap' }}>
+          {/* SYMBOL IS A SEARCH (Section 102). Master's objection to the previous version was
+              exact: a curated dropdown of fifty names plus a raw text box cannot answer "what is
+              Reliance Power called", which is the question a picker exists for. This asks the
+              provider, falls back to Rāma's own list when the engine cannot be reached, and still
+              commits free text on Enter (I11). Picking a result also sets the exchange, because
+              the exchange is a property of the instrument rather than an independent choice —
+              master could previously pick RELIANCE with NASDAQ and get nothing back. */}
+          <div style={{ flex: '1 1 260px', minWidth: 0, maxWidth: '420px' }}>
+            <div style={{ fontSize: FS.dense, color: 'var(--muted)', marginBottom: '4px',
+              display: 'flex', alignItems: 'center' }}>
+              <label htmlFor="stockmind-symbol">INSTRUMENT</label>
+              <InfoTip id="instrument" />
             </div>
-            <div>
-              <div style={{ fontSize: FS.dense, color: 'var(--muted)', marginBottom: '4px' }}>
-                <label htmlFor="stockmind-exchange">EXCHANGE</label>
-                <InfoTip id="exchange" />
-              </div>
-              <select className="input" id="stockmind-exchange" value={exchange}
-                      onChange={e => setExchange(e.target.value)}
-                      title="Set automatically when you pick a search result. Change it only to
+            <SymbolSearch
+              id="stockmind-symbol"
+              value={sym}
+              exchange={exchange}
+              inventory={inventory}
+              onPick={({ symbol: s, exchange: ex }) => {
+                setSymbol(s);
+                if (ex && ex !== exchange) setExchange(ex);
+              }}
+              ariaLabel="Search for a stock, index, ETF, currency or crypto"
+            />
+            <div style={{ fontSize: FS.dense, color: 'var(--muted)', marginTop: '2px' }}>
+              {heldHere
+                ? '● Rāma already holds bars for this one'
+                : 'Type a name or a ticker. Any market.'}
+            </div>
+          </div>
+          <div style={{ paddingBottom: '18px' }}>
+            <div style={{ fontSize: FS.dense, color: 'var(--muted)', marginBottom: '4px',
+              display: 'flex', alignItems: 'center' }}>
+              <label htmlFor="stockmind-exchange">EXCHANGE</label>
+              <InfoTip id="exchange" />
+            </div>
+            <select className="input" id="stockmind-exchange" value={exchange}
+                    onChange={e => setExchange(e.target.value)}
+                    title="Set automatically when you pick a search result. Change it only to
 override where an unlisted ticker should be looked up.">
-                <option value="NSE">NSE — India</option>
-                <option value="BSE">BSE — India</option>
-                <option value="NASDAQ">NASDAQ — US</option>
-                <option value="NYSE">NYSE — US</option>
-              </select>
-            </div>
+              <option value="NSE">NSE — India</option>
+              <option value="BSE">BSE — India</option>
+              <option value="NASDAQ">NASDAQ — US</option>
+              <option value="NYSE">NYSE — US</option>
+            </select>
           </div>
-
-          <div style={{ display: 'flex', alignItems: 'center', gap: '8px', flexWrap: 'wrap',
-            borderTop: '1px solid var(--border)', paddingTop: '10px' }}>
-            <div className="section-label">2 · HOW MUCH ARE YOU RISKING</div>
-            <InfoTip id="riskAmount" />
-          </div>
-          {/* 260px, same as the row above, so the two read as one block as they wrap. */}
-          <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(260px, 1fr))', gap: '12px' }}>
-            <div>
-              <div style={{ fontSize: FS.dense, color: 'var(--muted)', marginBottom: '4px',
-                display: 'flex', alignItems: 'center' }}>
-                <label htmlFor="stockmind-base">BASE PRICE</label>
-                <InfoTip id="basePrice" />
-              </div>
-              <input className="input" id="stockmind-base" value={lastClose ?? ''} readOnly
-                     placeholder="load history →"
-                     title="Taken from the last stored bar rather than typed, so a signal cannot be priced off a stale number." />
-              <div style={{ fontSize: FS.dense, color: 'var(--muted)', marginTop: '2px' }}>
-                {lastClose == null ? 'load history first' : 'last stored close'}
-              </div>
-            </div>
-            <div>
-              <div style={{ fontSize: FS.dense, color: 'var(--muted)', marginBottom: '4px',
-                display: 'flex', alignItems: 'center' }}>
-                <label htmlFor="stockmind-capital">CAPITAL</label>
-                <InfoTip id="capital" />
-              </div>
-              <input className="input" id="stockmind-capital" type="number" min="0" step="1000"
-                     value={capital} onChange={e => setCapital(e.target.value)} />
-              <div style={{ fontSize: FS.dense, color: 'var(--muted)', marginTop: '2px' }}>
-                {budget.capital != null
-                  ? budget.capital.toLocaleString()
-                  : 'the amount you are sizing against'}
-              </div>
-            </div>
-            {/* RISK % USED TO SHOW ONLY A PERCENTAGE (Section 102), so the number master was actually
-                choosing — how much money is at stake — was his to work out in his head on every
-                change. It is one multiplication and it is the whole point of the field. */}
-            <div>
-              <div style={{ fontSize: FS.dense, color: 'var(--muted)', marginBottom: '4px',
-                display: 'flex', alignItems: 'center' }}>
-                <label htmlFor="stockmind-risk">RISK %</label>
-                <InfoTip id="riskPct" />
-              </div>
-              <input className="input" id="stockmind-risk" type="number" step="0.25" min="0.25"
-                     max="10" value={riskPct} onChange={e => setRiskPct(e.target.value)} />
-              <div style={{ fontSize: FS.dense, marginTop: '2px',
-                color: budget.ok ? 'var(--amber)' : 'var(--muted)' }}>
-                {budget.ok
-                  ? `${budget.amount.toLocaleString(undefined, { maximumFractionDigits: 0 })} at risk`
-                  : (budget.reason || '—')}
-                {budget.ok && budget.units != null && (
-                  <span style={{ color: 'var(--muted)' }}>
-                    {' '}· about {budget.units.toLocaleString()} units to your stop
-                  </span>
-                )}
-              </div>
-            </div>
-          </div>
-
-          <div style={{ display: 'flex', alignItems: 'center', gap: '8px',
-            borderTop: '1px solid var(--border)', paddingTop: '10px', flexWrap: 'wrap' }}>
-            <div className="section-label">3 · WHAT DO YOU WANT</div>
-            {/* THE TWO LOAD BUTTONS NEEDED DISTINGUISHING (Section 102). "Load history" and
-                "Fetch & store" differ only in whether the network is touched, and only one of them
-                said so — a distinction only the author understood. They now read as "from disk" and
-                "from the internet", which is the actual difference. */}
-            {/* VIEWING AND KEEPING ARE SEPARATE ACTS (Section 153). Master: "for normal display why the
-                fetch and store, just change the display." So the plain fetch only shows; the old
-                behaviour is kept under a name that says what it is for, because strategy, training
-                and outcomes read that store and removing it would leave backtests with no bars. */}
-            <button className="btn" disabled={barsBusy || !canView} onClick={() => loadBars(false)}
-                    title={TIPS.fromDisk}>
-              {barsBusy ? 'Loading…' : LABELS.fromDisk}
-            </button>
-            <button className="btn" disabled={barsBusy || !canView} onClick={() => loadBars(true, false)}
-                    title={TIPS.fetchView}>
-              {LABELS.fetchView}
-            </button>
-            <InfoTip id="fetchView" />
-            <button className="btn" disabled={barsBusy || !canView} onClick={() => loadBars(true, true)}
-                    title={TIPS.fetchKeep}>
-              {LABELS.fetchKeep}
-            </button>
-            <InfoTip id="fetchProvider" />
-            <KiteFetch currentUser={currentUser} symbol={sym} exchange={exchange} interval={barInterval}
-                       fromDate={fromDate} toDate={toDate} onDone={() => loadBars(false)} />
+          <div style={{ paddingBottom: '18px' }}>
             {/* Live price from Zerodha's WebSocket (Section 214). A view only: nothing is stored. */}
             <KiteLive currentUser={currentUser} symbol={sym} exchange={exchange} />
-            <button className="btn" disabled={!canView || !bars.length || !!viewDataset}
-                    onClick={() => setDsMode(dsMode === 'save' ? null : 'save')}
-                    title={viewDataset ? 'This is already a saved dataset.' : TIPS.save}>
-              {LABELS.save}
-            </button>
-            <button className="btn" disabled={!canView}
-                    onClick={() => setDsMode(dsMode === 'list' ? null : 'list')}
-                    title={TIPS.saved}>
-              {LABELS.saved}
-            </button>
-            {badge.show && (
-              <span className="badge badge-amber" title={badge.tip}
-                    style={{ display: 'inline-flex', alignItems: 'center' }}>
-                {badge.label}<InfoTip id="notSaved" />
-              </span>
-            )}
-            <button className="btn" disabled={newsBusy || !canView} onClick={loadNews}
-                    title="Pull recent headlines for this instrument and score their tone.">
-              {newsBusy ? 'Reading…' : '📰 Read news'}
-            </button>
-            <div style={{ flex: 1 }} />
-            {/* A DISABLED BUTTON WITH NO STATED CAUSE IS A DEAD END. Master could not tell whether
-                Rāma was busy, whether his tier was too low, or whether a field above was empty. */}
-            {cannotPredict && (
-              <span style={{ fontSize: FS.denseLg, color: 'var(--amber)', maxWidth: '42ch',
-                lineHeight: 1.5 }}>
-                {cannotPredict}
-              </span>
-            )}
-            <button
-              className="btn btn-primary"
-              disabled={!!cannotPredict}
-              title={cannotPredict || 'Ask the engine for signals on this instrument'}
-              onClick={runPredict}
-            >
-              {status === 'requesting' ? 'Requesting…' : '⚡ Generate Signals'}
-            </button>
           </div>
-          {dsMode && (
-            <DatasetPanel
-              currentUser={currentUser} canView={canView} canRequest={canRequest}
-              mode={dsMode} onMode={setDsMode}
-              symbol={sym} exchange={exchange} interval={barInterval}
-              fromDate={fromDate} toDate={toDate}
-              limit={limitForDates(barInterval, fromDate, toDate)}
-              bars={bars} unsaved={barsUnsaved}
-              viewingName={snap ? snap.meta.name : null}
-              onView={(d) => { setViewDataset(d); setTab('chart'); }}
-              onBack={() => setViewDataset(null)}
-            />
-          )}
-
-          {/* ── ADVANCED, collapsed (Section 104) ────────────────────────────────────────────────
-              Progressive disclosure: the direction filter and the exact bar count serve a minority of
-              requests, so they are behind one labelled click. The research finding is that novices
-              learn faster and err less while experts pay exactly one click — and neither control is
-              removed, which is what separates this from simplification by deletion. */}
-          <details style={{ borderTop: '1px solid var(--border)', paddingTop: '8px' }}>
-            <summary style={{ cursor: 'pointer', fontSize: FS.dense, color: 'var(--muted)',
-              letterSpacing: '0.08em' }}>
-              ADVANCED — direction filter, exact bar count
-            </summary>
-            <div style={{ display: 'flex', alignItems: 'flex-end', gap: '12px', flexWrap: 'wrap',
-              paddingTop: '10px' }}>
-              <div>
-                <div style={{ fontSize: FS.dense, color: 'var(--muted)', marginBottom: '4px',
-                  display: 'flex', alignItems: 'center' }}>
-                  <label htmlFor="stockmind-direction">DIRECTION FILTER</label>
-                  <InfoTip id="directionFilter" />
-                </div>
-                <select className="input" id="stockmind-direction" style={{ width: '130px' }}
-                        value={direction} onChange={e => setDirection(e.target.value)}>
-                  <option value="both">Both</option>
-                  <option value="long">Long only</option>
-                  <option value="short">Short only</option>
-                </select>
-              </div>
-              <span style={{ fontSize: FS.dense, color: 'var(--muted)', paddingBottom: '6px',
-                maxWidth: '52ch', lineHeight: 1.6 }}>
-                The bar count is gone — it was only interval × window restated, and a third control for
-                two facts invited them to disagree. Interval and dates live on the chart.
-                {capBarsFor(barInterval) != null
-                  && ` Free ${barInterval} data reaches back about `
-                    + `${capBarsFor(barInterval).toLocaleString()} bars.`}
-              </span>
-            </div>
-          </details>
-
-          {/* ONE REPORT OF ONE FAILURE, the same gate `PopoutPanel` uses. The canvas overlay now carries
-              the reason, the remedy, the knocked URL and the engine's last lines, and `barsNote` is set
-              to `res.error` on the very same failure — so with the engine down and no candles master was
-              shown the amber band with its collapsed `engine output` and `engineDetail`, then the red
-              overlay immediately below with the same sentence, the same output and the same detail.
-              His engine has never completed a run, so that was the state he actually landed in. The band
-              stays for the case the overlay cannot cover: a refresh that fails, or a truncation note
-              that arrives, while the PREVIOUS fetch's candles are still drawn (Section 129). */}
-          {barsNote && bars.length > 0 && (
-            <div style={{ fontSize: FS.denseLg, color: 'var(--amber)', lineHeight: 1.7 }}>
-              {barsNote}
-              {engineTail.length > 0 && (
-                <details style={{ marginTop: 6 }}>
-                  <summary style={{ cursor: 'pointer', color: 'var(--text-dim)', fontSize: FS.dense }}>
-                    engine output
-                  </summary>
-                  <pre style={{
-                    margin: '6px 0 0', padding: '8px 10px', maxHeight: 140, overflow: 'auto',
-                    background: 'rgba(0,0,0,0.35)', border: '1px solid var(--border)',
-                    fontSize: FS.chip, color: 'var(--text-dim)', whiteSpace: 'pre-wrap',
-                  }}>{engineTail.join('\n')}</pre>
-                </details>
+          <div style={{ flex: 1 }} />
+          <div style={{ display: 'flex', flexDirection: 'column', alignItems: 'flex-end', gap: '4px' }}>
+            <div style={{ display: 'flex', alignItems: 'center', gap: '8px', flexWrap: 'wrap',
+              justifyContent: 'flex-end' }}>
+              {badge.show && (
+                <span className="badge badge-amber" title={badge.tip}
+                      style={{ display: 'inline-flex', alignItems: 'center' }}>
+                  {badge.label}<InfoTip id="notSaved" />
+                </span>
               )}
-              {engineDetail && (
-                <div style={{ color: 'var(--text-dim)', fontSize: FS.dense, marginTop: '4px' }}>
-                  {engineDetail}
-                </div>
-              )}
+              <button type="button" className="btn" aria-expanded={toolsOpen} aria-controls="stockmind-tools"
+                      onClick={() => setToolsOpen((o) => !o)} title={TOOLS_HINT}>
+                {toolsOpen ? TOOLS_LABEL.open : TOOLS_LABEL.closed}
+              </button>
+              <button
+                className="btn btn-primary"
+                disabled={!!cannotPredict}
+                title={cannotPredict || 'Ask the engine for signals on this instrument'}
+                onClick={runPredict}
+              >
+                {status === 'requesting' ? 'Requesting…' : '⚡ Generate Signals'}
+              </button>
             </div>
-          )}
+            {/* A DISABLED BUTTON WITH NO STATED CAUSE IS A DEAD END. Master could not tell whether
+                Rāma was busy, whether his tier was too low, or whether a field above was empty.
+                With the money in the drawer, the bar also says what money is in effect. */}
+            <span style={{ fontSize: FS.dense, lineHeight: LH.body, maxWidth: '52ch', textAlign: 'right',
+              color: cannotPredict || summary.tone === 'warn' ? 'var(--amber)' : 'var(--muted)' }}>
+              {cannotPredict || summary.text}
+            </span>
+          </div>
         </div>
+
+        {dsMode && (
+          <DatasetPanel
+            currentUser={currentUser} canView={canView} canRequest={canRequest}
+            mode={dsMode} onMode={setDsMode}
+            symbol={sym} exchange={exchange} interval={barInterval}
+            fromDate={fromDate} toDate={toDate}
+            limit={limitForDates(barInterval, fromDate, toDate)}
+            bars={bars} unsaved={barsUnsaved}
+            viewingName={snap ? snap.meta.name : null}
+            onView={(d) => { setViewDataset(d); setTab('chart'); }}
+            onBack={() => setViewDataset(null)}
+          />
+        )}
+
+        {/* ONE REPORT OF ONE FAILURE, the same gate `PopoutPanel` uses. The canvas overlay now carries
+            the reason, the remedy, the knocked URL and the engine's last lines, and `barsNote` is set
+            to `res.error` on the very same failure — so with the engine down and no candles master was
+            shown the amber band with its collapsed `engine output` and `engineDetail`, then the red
+            overlay immediately below with the same sentence, the same output and the same detail.
+            His engine has never completed a run, so that was the state he actually landed in. The band
+            stays for the case the overlay cannot cover: a refresh that fails, or a truncation note
+            that arrives, while the PREVIOUS fetch's candles are still drawn (Section 129). It stays
+            on the page rather than in TOOLS, because it is about the candles in view. */}
+        {barsNote && bars.length > 0 && (
+          <div style={{ fontSize: FS.denseLg, color: 'var(--amber)', lineHeight: 1.7 }}>
+            {barsNote}
+            {engineTail.length > 0 && (
+              <details style={{ marginTop: 6 }}>
+                <summary style={{ cursor: 'pointer', color: 'var(--text-dim)', fontSize: FS.dense }}>
+                  engine output
+                </summary>
+                <pre style={{
+                  margin: '6px 0 0', padding: '8px 10px', maxHeight: 140, overflow: 'auto',
+                  background: 'rgba(0,0,0,0.35)', border: '1px solid var(--border)',
+                  fontSize: FS.chip, color: 'var(--text-dim)', whiteSpace: 'pre-wrap',
+                }}>{engineTail.join('\n')}</pre>
+              </details>
+            )}
+            {engineDetail && (
+              <div style={{ color: 'var(--text-dim)', fontSize: FS.dense, marginTop: '4px' }}>
+                {engineDetail}
+              </div>
+            )}
+          </div>
+        )}
 
         {/* Error */}
         {status === 'error' && error && (
@@ -1548,6 +1418,171 @@ override where an unlisted ticker should be looked up.">
             )}
           </div>
         )}
+      </div>
+      {/* ── TOOLS, the drawer beside the content (Section 241) ─────────────────────────────────────
+          Closed by default (238.3), and beside the content rather than over it, so a fetch or a new
+          capital is seen landing on the chart while the drawer is open. The controls are the request
+          form's own, moved here unchanged: the money, the data for this chart, and the news. */}
+      {showsInstrumentForm(tab) && toolsOpen && (
+        <aside id="stockmind-tools" aria-label="Tools" style={{
+          width: 'min(360px, 45%)', flexShrink: 0, overflow: 'auto', padding: '16px',
+          borderLeft: '1px solid var(--border)', background: 'var(--surface)',
+          display: 'flex', flexDirection: 'column', gap: '14px',
+        }}>
+          <div style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>
+            <div className="section-label">TOOLS</div>
+            <span style={{ flex: 1 }} />
+            <button type="button" className="btn btn-sm" onClick={() => setTab('help')}
+                    title="Every field on this page, explained, plus a glossary">
+              ? new here
+            </button>
+            <button type="button" className="btn btn-sm" onClick={() => setToolsOpen(false)}
+                    aria-label="Close tools">✕</button>
+          </div>
+
+          {/* MONEY. RISK % USED TO SHOW ONLY A PERCENTAGE (Section 102), so the number master was
+              actually choosing — how much money is at stake — was his to work out in his head on
+              every change. It is one multiplication and it is the whole point of the field. */}
+          <section aria-label={TOOLS_SECTIONS[0].label} style={{ display: 'flex', flexDirection: 'column', gap: '10px' }}>
+            <div style={{ display: 'flex', alignItems: 'center', gap: '6px' }}>
+              <div className="section-label" title={TOOLS_SECTIONS[0].hint}>{TOOLS_SECTIONS[0].label}</div>
+              <InfoTip id="riskAmount" />
+            </div>
+            <div>
+              <div style={{ fontSize: FS.dense, color: 'var(--muted)', marginBottom: '4px',
+                display: 'flex', alignItems: 'center' }}>
+                <label htmlFor="stockmind-capital">CAPITAL</label>
+                <InfoTip id="capital" />
+              </div>
+              <input className="input" id="stockmind-capital" type="number" min="0" step="1000"
+                     value={capital} onChange={e => setCapital(e.target.value)} />
+              <div style={{ fontSize: FS.dense, color: 'var(--muted)', marginTop: '2px' }}>
+                {budget.capital != null
+                  ? budget.capital.toLocaleString()
+                  : 'the amount you are sizing against'}
+              </div>
+            </div>
+            <div>
+              <div style={{ fontSize: FS.dense, color: 'var(--muted)', marginBottom: '4px',
+                display: 'flex', alignItems: 'center' }}>
+                <label htmlFor="stockmind-risk">RISK %</label>
+                <InfoTip id="riskPct" />
+              </div>
+              <input className="input" id="stockmind-risk" type="number" step="0.25" min="0.25"
+                     max="10" value={riskPct} onChange={e => setRiskPct(e.target.value)} />
+              <div style={{ fontSize: FS.dense, marginTop: '2px',
+                color: budget.ok ? 'var(--amber)' : 'var(--muted)' }}>
+                {budget.ok
+                  ? `${budget.amount.toLocaleString(undefined, { maximumFractionDigits: 0 })} at risk`
+                  : (budget.reason || '—')}
+                {budget.ok && budget.units != null && (
+                  <span style={{ color: 'var(--muted)' }}>
+                    {' '}· about {budget.units.toLocaleString()} units to your stop
+                  </span>
+                )}
+              </div>
+            </div>
+            <div>
+              <div style={{ fontSize: FS.dense, color: 'var(--muted)', marginBottom: '4px',
+                display: 'flex', alignItems: 'center' }}>
+                <label htmlFor="stockmind-base">BASE PRICE</label>
+                <InfoTip id="basePrice" />
+              </div>
+              <input className="input" id="stockmind-base" value={lastClose ?? ''} readOnly
+                     placeholder="load history first"
+                     title="Taken from the last stored bar rather than typed, so a signal cannot be priced off a stale number." />
+              <div style={{ fontSize: FS.dense, color: 'var(--muted)', marginTop: '2px' }}>
+                {lastClose == null ? 'load history first' : 'last stored close'}
+              </div>
+            </div>
+          </section>
+
+          {/* DATA FOR THIS CHART. THE TWO LOAD BUTTONS NEEDED DISTINGUISHING (Section 102): they read
+              as "from disk" and "from the internet", which is the actual difference. VIEWING AND
+              KEEPING ARE SEPARATE ACTS (Section 153): the plain fetch only shows, and the keeping
+              fetch says what it is for, because strategy, training and outcomes read that store. */}
+          <section aria-label={TOOLS_SECTIONS[1].label} style={{ display: 'flex', flexDirection: 'column', gap: '8px',
+            borderTop: '1px solid var(--border)', paddingTop: '12px' }}>
+            <div className="section-label" title={TOOLS_SECTIONS[1].hint}>{TOOLS_SECTIONS[1].label}</div>
+            <div style={{ display: 'flex', alignItems: 'center', gap: '8px', flexWrap: 'wrap' }}>
+              <button className="btn" disabled={barsBusy || !canView} onClick={() => loadBars(false)}
+                      title={TIPS.fromDisk}>
+                {barsBusy ? 'Loading…' : LABELS.fromDisk}
+              </button>
+              <button className="btn" disabled={barsBusy || !canView} onClick={() => loadBars(true, false)}
+                      title={TIPS.fetchView}>
+                {LABELS.fetchView}
+              </button>
+              <InfoTip id="fetchView" />
+              <button className="btn" disabled={barsBusy || !canView} onClick={() => loadBars(true, true)}
+                      title={TIPS.fetchKeep}>
+                {LABELS.fetchKeep}
+              </button>
+              <InfoTip id="fetchProvider" />
+              <KiteFetch currentUser={currentUser} symbol={sym} exchange={exchange} interval={barInterval}
+                         fromDate={fromDate} toDate={toDate} onDone={() => loadBars(false)} />
+            </div>
+            <div style={{ display: 'flex', alignItems: 'center', gap: '8px', flexWrap: 'wrap' }}>
+              <button className="btn" disabled={!canView || !bars.length || !!viewDataset}
+                      onClick={() => setDsMode(dsMode === 'save' ? null : 'save')}
+                      title={viewDataset ? 'This is already a saved dataset.' : TIPS.save}>
+                {LABELS.save}
+              </button>
+              <button className="btn" disabled={!canView}
+                      onClick={() => setDsMode(dsMode === 'list' ? null : 'list')}
+                      title={TIPS.saved}>
+                {LABELS.saved}
+              </button>
+            </div>
+          </section>
+
+          <section aria-label={TOOLS_SECTIONS[2].label} style={{ display: 'flex', flexDirection: 'column', gap: '8px',
+            borderTop: '1px solid var(--border)', paddingTop: '12px' }}>
+            <div className="section-label" title={TOOLS_SECTIONS[2].hint}>{TOOLS_SECTIONS[2].label}</div>
+            <div>
+              <button className="btn" disabled={newsBusy || !canView} onClick={loadNews}
+                      title="Pull recent headlines for this instrument and score their tone.">
+                {newsBusy ? 'Reading…' : '📰 Read news'}
+              </button>
+            </div>
+            <div style={{ fontSize: FS.dense, color: 'var(--muted)', lineHeight: LH.body }}>
+              {TOOLS_SECTIONS[2].hint}.
+            </div>
+          </section>
+
+          {/* ── ADVANCED, collapsed (Section 104) ────────────────────────────────────────────────
+              Progressive disclosure: the direction filter serves a minority of requests, so it is
+              behind one labelled click, and it is not removed. */}
+          <details style={{ borderTop: '1px solid var(--border)', paddingTop: '8px' }}>
+            <summary style={{ cursor: 'pointer', fontSize: FS.dense, color: 'var(--muted)',
+              letterSpacing: '0.08em' }}>
+              ADVANCED — direction filter
+            </summary>
+            <div style={{ display: 'flex', flexDirection: 'column', gap: '8px', paddingTop: '10px' }}>
+              <div>
+                <div style={{ fontSize: FS.dense, color: 'var(--muted)', marginBottom: '4px',
+                  display: 'flex', alignItems: 'center' }}>
+                  <label htmlFor="stockmind-direction">DIRECTION FILTER</label>
+                  <InfoTip id="directionFilter" />
+                </div>
+                <select className="input" id="stockmind-direction" style={{ width: '130px' }}
+                        value={direction} onChange={e => setDirection(e.target.value)}>
+                  <option value="both">Both</option>
+                  <option value="long">Long only</option>
+                  <option value="short">Short only</option>
+                </select>
+              </div>
+              <span style={{ fontSize: FS.dense, color: 'var(--muted)', lineHeight: 1.6 }}>
+                The bar count is gone — it was only interval × window restated, and a third control for
+                two facts invited them to disagree. Interval and dates live on the chart.
+                {capBarsFor(barInterval) != null
+                  && ` Free ${barInterval} data reaches back about `
+                    + `${capBarsFor(barInterval).toLocaleString()} bars.`}
+              </span>
+            </div>
+          </details>
+        </aside>
+      )}
       </div>
 
       {/* ── Disclaimer — non-removable per spec, now a fixed footer (Section 98) ──

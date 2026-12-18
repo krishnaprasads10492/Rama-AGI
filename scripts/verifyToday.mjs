@@ -180,7 +180,7 @@ check('no old tab id is left', !/'strategise'|tab === 'book'|tab === 'engine'|ta
 const iForm = sm.indexOf('showsInstrumentForm(tab) && (<>');
 const iClose = sm.indexOf('</>)}', iForm);
 check('the instrument form and the signal error sit inside the one condition',
-  iForm > 0 && iForm < sm.indexOf('1 · WHAT ARE YOU LOOKING AT') && sm.indexOf("status === 'error' && error") < iClose
+  iForm > 0 && iForm < sm.indexOf('<label htmlFor="stockmind-symbol">INSTRUMENT</label>') && sm.indexOf("status === 'error' && error") < iClose
   && iClose < sm.indexOf("tab === 'board' && ("));
 check('TODAY is mounted with the engine state and a way to open the others',
   /tab === 'today' && \(\s*<TodayPanel currentUser=\{currentUser\} canView=\{canView\} engine=\{engine\} onOpen=\{setTab\} \/>/.test(sm));

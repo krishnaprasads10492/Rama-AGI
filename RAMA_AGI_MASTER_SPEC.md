@@ -1871,6 +1871,7 @@ authenticated **Master session**, not merely an open store.
 | 198 | Using other applications' capabilities: the security model, written before the first adapter | decided, nothing built | Section 168. Master: "integrate apps directly ... auto-check online for various upgrades ... secure and safe is top most non-negotiable." RESEARCHED: MCP is the standard, and it enforces no security at the protocol level; the named attack classes are tool poisoning, rug pulls, tool shadowing, confused deputy, token passthrough, session hijacking, SSRF via connectors and rogue server registration, with NSA guidance published. DECIDED: capability not code, approval PINNED by manifest digest so a rug pull disables itself, least privilege per adapter, no credential passthrough, outbound through the one client with a host allowlist, tool output is DATA and may never be executed or alter policy, and "auto-check" means auto-REPORT (I6). NEXT: master picks the first adapter; the model is the gate it must pass. |
 | 199 | The ten avatars as a capability taxonomy, and the gap it exposes | decided; it reorders the work | Section 169. Master: "Do the analysis of avatars and their capabilities in deep and make sure the capabilites of ASI are aligned." MAPPED all ten to real subsystems with honest status: Kurma, Narasimha, Vamana, Parashurama, Rama and Buddha are REAL; Varaha, Krishna and Kalki are PARTIAL; **Matsya is MISSING** - there is no copy of the record anywhere but one machine, and Varaha (restore), Kalki (reset to known-good) and Matsya all depend on it. Narasimha names what this project actually does best: finding rules that are true in form and false in effect. NEXT: build Matsya (ciphertext-only replication, Section 159.3 D7's shape) BEFORE anything in Section 168, because three functions depend on it. |
 | 200 | White-hat capability: one place that says what is exposed about this installation, with no outward reach | done | Section 170. Master: "start implementation. Item denied to build - consider whitehat capability to mitigate threats/blackhat situations." Taken as the defensive form of Section 167's protect mandate. BUILT: `lib/threatPosture.cjs` - pure, no HTTP client, no `net`, no `child_process`, writes nothing, so it cannot become a scanner by a later edit - consolidating nine signals that all existed and were never read together (unpatched or EOL Node, tripwire mismatch, credential in a remote URL, refused or expired token, unreadable vault, weak vault KDF, secrets in .env, critical/high advisories). A missing signal reports as `unknown`, never `clear`. REFUSED permanently: scanning, probing, exploitation, retaliation, auto-remediation. Wired into `start.cjs --diagnose` (Rama.bat option 4). `scripts/verifyThreatPosture.cjs` 67 checks 0 failures; 25 mutations all killed. Its own tests found two real defects: an all-unknown assessment rolled up to `clear` (fixed by adding the `unknown` rung), and no test pinned a finding severity so a downgrade of `credential-in-remote` survived (fixed by asserting the whole severity table). Real run reports `compromised` for the known-true tripwire state plus 3 honest unknowns - no false positives. NOT verified: `vault-unreadable` has no live coverage (no vault on this machine) and the `audit` signal is always `unknown` without the registry. See Section 170.5. NEXT: Matsya - ciphertext-only backup and replication (Section 169 gap) before any Section 168 adapter. |
+| 300 | Step 2 of 238.6, finished: CHART's tools in a drawer beside the content, closed by default; the instrument, live price and Generate Signals stay in one bar | built + verified (model run, page read as source); not rendered here | SECTION 241. BUILT: the instrument bar (instrument, exchange, LIVE, NOT SAVED, TOOLS, Generate Signals, and one line giving the greyed reason or the money in effect) replacing the 14-control request form on CHART, STRATEGIES and the board; `toolsModel.js` and the TOOLS drawer (money, data for this chart, news, advanced; beside the content so the chart narrows rather than being covered; at most 360px or 45%); the datasets panel, the candle note and a failed request stay on the page. VERIFIED: verifyChartTools 41/0 (new, in the chain), 14 of 14 mutations caught, verifyToday re-anchored 81/0, the dataset, glossary, Kite, chart, tabs, type-scale and reachability suites unchanged and green, the vite build green. NEXT: step 3, the projection P-1 to P-6. |
 | 299 | Step 2 of 238.6: StockMind in five workspaces (TODAY, CHART, STRATEGIES, TRADES, SETUP), and TODAY reading the day against the ₹2,000 goal from Kite's own fills | built + verified (models run, page read as source); not rendered here; a real day needs master's Kite session | SECTION 240. BUILT: `workspacesModel.js` (five workspaces plus BOARD and HELP kept apart, StockMind opens on TODAY, the instrument form only on CHART, STRATEGIES and the board, every old panel re-homed, derivatives and news under STRATEGIES → WHY); `TodayPanel.jsx` + `todayModel.js` (the setup line, the day net after charges against the goal and loss limit with the engine's counsel, the actionable alerts, the kept strategies sick first); `trade_attribution.today()` + `POST /trades/day` + `market:trades-day` (one session by construction, ten Kite fields forwarded, at most 1,000, stores nothing); the Zerodha line on TODAY (when needed) and SETUP (always), with LOG IN TO KITE or OPEN BROKERS. VERIFIED: verifyToday 81/0, verifyTradesDay 21/0, verifyKiteBanner 20/0 (all new, in the chain), test_trade_attribution 45/0, 38 of 38 mutations caught, verifyKiteAccount and verifyEngineSetupUi re-pinned and green, invariants and the vite build green. test_trades_day_route SKIPs here (no FastAPI, I18) and reports through the engine feed. NEXT: CHART's tools into a side drawer, then step 3, the projection P-1 to P-6. |
 | 298 | Step 1 of 238.6: log in to Zerodha inside Rāma - Kite's own page in a sandboxed window, the redirect captured, no pasting | built + verified against fakes; a real Kite login is master's machine only | SECTION 239. BUILT: `kiteLoginWindow.cjs` (sandboxed, isolated, no preload, own in-memory session, Kite-only https navigation, pop-ups denied, the redirect stopped before it loads and handed back once); `kiteSession:login-start` with `inApp: true` sharing one state-checked, single-use `complete()` with the paste path; LOG IN TO KITE as the primary button and USE MY BROWSER as the fallback; the redirect advice made https. VERIFIED: verifyKiteLoginWindow 16/0 (new, in the chain), verifyKite 293/0, broker, IPC-policy, reachability, principal-binding, invariants and the vite build green. NEXT: step 2 - StockMind's Today and Setup workspaces, with the login and a "Connect Zerodha" banner on them. |
 | 297 | What a strategy is (living, versioned, frozen at every measurement), a calmer StockMind in five workspaces, the Zerodha login fixed in-app, Rāma evolving with the Ollama models | PROPOSED; projection P-1 to P-6 approved ("continue") | SECTION 238. Strategy doctrine (238.2): evolves in versions never in place; three layers at three speeds (rules re-evolved on schedule, size and risk daily, the active strategy per regime); the asset protected first; derivatives as risk-defined structures with the option-chain limit stated. UI (238.3): Today, Chart, Strategies, Trades, Setup. Zerodha (238.4): the login is hidden under Models > Brokers and needs a pasted redirect URL; fix is a sandboxed in-app login that captures the request token itself. P4 (238.5): research, critic, builder and review roles under the 235.2 rule and 236.2 privacy line. NEXT: master's "continue" approves 238.2 to 238.6; then build in the order of 238.6, starting with the in-app Zerodha login. |
@@ -27835,3 +27836,55 @@ Help and glossary sentences that named the ENGINE tab now name SETUP. YOUR BOOK 
 ### 240.5 Next
 
 Step 2 continues with CHART: its tools move into a side drawer, closed by default (238.3). Then step 3, the projection P-1 to P-6.
+
+---
+
+## SECTION 241 — Step 2 of 238.6, finished: CHART's tools in a drawer, closed by default
+
+### 241.1 Master's approval
+
+"continue" after Section 240, which named this as the rest of step 2 (238.3: "tools in a side drawer, closed by default").
+
+### 241.2 Built
+
+**The instrument bar** replaces the request form on CHART, STRATEGIES and the board. The form was one card of three numbered groups and fourteen controls above every chart. The bar keeps what changes on nearly every visit:
+- the instrument search and the exchange;
+- LIVE, the Zerodha price stream (Section 214);
+- the NOT SAVED badge;
+- ⚙ TOOLS and ⚡ Generate Signals;
+- one line under them. It gives the reason Generate Signals is greyed when it is, and otherwise the money in effect ("1,000 at risk: 1% of 100,000"). When the money is missing, the line says what to set and is amber. A closed drawer therefore never hides what a signal will be sized against.
+
+**TOOLS** (`toolsModel.js`, new) is a drawer beside the content, closed by default:
+- It sits beside the content column, not over it. The chart narrows while it is open, so a fetch or a new capital is seen landing on the chart.
+- Its width is at most 360px or 45% of the window, whichever is less.
+- It holds three sections and the advanced row, with the request form's own controls moved unchanged:
+  - MONEY: capital, risk % and the base price;
+  - DATA FOR THIS CHART: from disk, fetch to view, fetch and keep, the Kite fetch, save, and saved datasets;
+  - NEWS: Read news, whose headlines show under STRATEGIES → WHY;
+  - ADVANCED: the direction filter.
+- "? new here" (to HELP) and a close button sit at its top. The toggle carries `aria-expanded` and `aria-controls`.
+
+**What stays on the page**, because it is about what is in view:
+- the saved-datasets panel, where its list has room;
+- the note about the candles drawn;
+- a failed signal request.
+
+Every definition the form carried (its ten InfoTips) is still offered, on the side its control moved to.
+
+### 241.3 Verified, and what is not
+
+- `verifyChartTools` **41/0** (new, in `npm run verify`):
+  - the model: closed by default, the toggle's words, the sections, and the summary in every state, with no NaN, undefined or trade word;
+  - the page: the drawer state from the model, the content in a row that can narrow, the drawer beside it and never positioned over it, shown only where the bar is and only while open, closable from inside;
+  - each of 16 controls exists exactly once, on its own side;
+  - the ten InfoTips, and what stays on the page.
+- **Mutation tests: 14 of 14 caught.** They include: open by default, the drawer laid over the chart, the drawer on every workspace, live prices dropped from the bar, the money in effect not said, the content column unable to narrow, a definition dropped, and the state hard-wired open.
+- verifyToday 81/0, with its form check re-anchored to the bar's instrument label.
+- Unchanged and green: verifyDatasetsUi 135, verifyGlossary 48, verifyKiteAccount 79, verifyBrokerAccountsUi 77, verifyTypeScale 54, verifyChartEmptyState 96, verifyMarketClock 134, verifyChartTime 201, verifyChartDrawings 232, verifyChartProjection 174, verifyChartSessions 109, verifyTabs 45, verifyReachability 34, verifyKiteBanner 20.
+- `npm run build` exited 0 (bundle graph 21/0), and `build/` was removed.
+
+**NOT verified here:** the page has not been rendered. That the bar wraps cleanly at narrow widths, and that the chart redraws to its new width when the drawer opens (PriceChart's ResizeObserver applies width), are for master's eyes.
+
+### 241.4 Next
+
+Step 3 of 238.6: the projection, P-1 to P-6.
