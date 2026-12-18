@@ -107,7 +107,7 @@ export function mayWrite(can, user) {
 
 // ─── Kite Connect as a data source (Section 156) ─────────────────────────────────────────────────
 
-export const KITE_REDIRECT_NOTE = 'In your Kite app\'s settings the redirect URL can be any address you own, for example http://127.0.0.1/ . Nothing has to be running there: Rāma reads the address from your browser\'s address bar after you log in. If Kite will not accept that address, use one it does accept.';
+export const KITE_REDIRECT_NOTE = 'In your Kite app\'s settings the redirect URL can be any https address you own, for example https://127.0.0.1/ . Nothing has to be running there: LOG IN TO KITE catches Kite\'s redirect inside Rāma before it loads. If Kite will not accept that address, use another https address it does accept.';
 
 export const KITE_PREREQ = 'Kite Connect needs TOTP two-factor sign-in turned on for the Zerodha account. A session also ends if you log in to Kite somewhere else.';
 

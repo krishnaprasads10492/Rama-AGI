@@ -420,6 +420,8 @@ const candle = (iso, o, h, l, c, v = 1000) => [iso, o, h, l, c, v];
   const handlers = new Map();
   // A FAKE SOCKET, ALWAYS. register() falls back to the runtime's own WebSocket, so a suite that
   // forgot to inject this would open a real connection to Zerodha on every run.
+  const windowCalls = [];
+  const windowScript = { next: null };
   const sockets = [];
   class FakeWS {
     constructor(url) { this.url = url; this.sent = []; this.readyState = 0; this.closed = false; sockets.push(this); }
@@ -431,6 +433,7 @@ const candle = (iso, o, h, l, c, v = 1000) => [iso, o, h, l, c, v];
     WebSocket: FakeWS,
     store, http, unlocked: () => true, now: clkI.now, sleep: clkI.sleep, self: () => SELF,
     openExternal: async (url) => { opened.push(url); },
+    openLoginWindow: async ({ url }) => { windowCalls.push({ url }); return windowScript.next ? windowScript.next(url) : { ok: false, error: 'no window scripted' }; },
     importBars: async (body) => { imports.push(body); return { ok: true, data: { ok: true, imported: body.bars.length, bars: body.bars.length, firstBar: body.bars[0].date, lastBar: body.bars[body.bars.length - 1].date } }; },
   });
   // EIGHT: five through Section 213, and the three ticker channels of Section 214. The count is pinned
@@ -497,6 +500,27 @@ const candle = (iso, o, h, l, c, v = 1000) => [iso, o, h, l, c, v];
   check('the exchange carried the checksum and not the secret', new URLSearchParams(exch.body).get('checksum') === kite.checksum(KEY, REQ, SECRET) && !JSON.stringify(exch).includes(SECRET));
   const again = await call('login-complete', W.sa, { accountId: id, redirect: `http://127.0.0.1/?request_token=${REQ}&status=success&state=${state3}` });
   check('the same address cannot be used twice', again.ok === false);
+
+  // in-app login (Section 238.4): the window's captured redirect goes through the same completion
+  windowCalls.length = 0;
+  const openedBefore = opened.length;
+  windowScript.next = (url) => ({ ok: true, redirect: `https://my.example/cb?request_token=${REQ}&action=login&status=success&${new URL(url).searchParams.get('redirect_params')}` });
+  const ia = keep(await call('login-start', W.sa, { accountId: id, inApp: true }));
+  check('an in-app login opens Rāma\'s window at Kite\'s own address, not the browser',
+    windowCalls.length === 1 && new URL(windowCalls[0].url).hostname === 'kite.zerodha.com' && opened.length === openedBefore, JSON.stringify(windowCalls));
+  check('and the captured redirect completes the login by itself', ia.ok === true && ia.inApp === true && ia.user === 'AB1234', JSON.stringify(ia));
+  windowScript.next = (url) => ({ ok: true, redirect: `https://my.example/cb?request_token=${REQ}&status=success&state=NOTOURSTATE00` });
+  const iaForged = await call('login-start', W.sa, { accountId: id, inApp: true });
+  check('a captured redirect with a state Rāma did not issue is refused, as the paste would be',
+    iaForged.ok === false && /does not belong/.test(iaForged.error), JSON.stringify(iaForged));
+  windowScript.next = () => ({ ok: false, error: 'The login window was closed before Kite finished.' });
+  const iaClosed = await call('login-start', W.sa, { accountId: id, inApp: true });
+  check('closing the window ends the login with the reason, and leaves nothing pending',
+    iaClosed.ok === false && iaClosed.inApp === true && /closed before Kite finished/.test(iaClosed.error)
+    && (await call('login-complete', W.sa, { accountId: id, redirect: good })).ok === false);
+  const iaGuest = await call('login-start', W.guest, { accountId: id, inApp: true });
+  check('a caller below the gate cannot open the window either', iaGuest.ok === false && windowCalls.length === 3);
+  windowScript.next = null;
 
   // timeout
   const lsT = await call('login-start', W.sa, { accountId: id });

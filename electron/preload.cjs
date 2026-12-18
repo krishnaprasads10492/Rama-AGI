@@ -853,7 +853,8 @@ const RAMA_API = {
     restore: (args) => ipcRenderer.invoke('varaha:restore', args),
   },
   kiteSession: {
-    loginStart:    (accountId)           => ipcRenderer.invoke('kiteSession:login-start', { accountId }),
+    // `{ inApp: true }` logs in through Rāma's own sandboxed window and finishes by itself (Section 238.4).
+    loginStart:    (accountId, opts)     => ipcRenderer.invoke('kiteSession:login-start', { accountId, inApp: !!(opts && opts.inApp === true) }),
     loginComplete: (accountId, redirect) => ipcRenderer.invoke('kiteSession:login-complete', { accountId, redirect }),
     logout:        (accountId)           => ipcRenderer.invoke('kiteSession:logout', { accountId }),
     fetchBars:     (opts)                => ipcRenderer.invoke('kiteSession:fetch-bars', opts),

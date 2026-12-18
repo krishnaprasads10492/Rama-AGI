@@ -76,6 +76,11 @@ export default function BrokerAccounts({ currentUser }) {
     if (res?.ok) setDraft(null);
   };
 
+  // Rāma's own login window: Kite's page opens, master signs in there, and the login finishes by itself
+  // (Section 238.4). The browser-and-paste path below stays as the fallback (I11).
+  const startInAppLogin = async (id) => {
+    await run(() => window.rama.kiteSession.loginStart(id, { inApp: true }), 'Logged in to Kite.');
+  };
   const startLogin = async (id) => {
     const res = await run(() => window.rama.kiteSession.loginStart(id));
     if (res?.ok) { setLoginFor(id); setRedirectText(''); setNote(res.opened ? 'Kite\'s login page was opened in your browser.' : `Open this address in your browser: ${res.url}`); }
@@ -189,8 +194,10 @@ export default function BrokerAccounts({ currentUser }) {
                         <span className={ss.tone === 'good' ? 'badge badge-green' : ss.tone === 'bad' ? 'badge badge-red' : 'badge'}>{ss.label}</span>
                         <span style={{ fontSize: FS.dense, color: 'var(--muted)', lineHeight: LH.chrome }}>{ss.text}</span>
                         <span style={{ flex: 1 }} />
+                        <button type="button" className="btn btn-sm btn-primary" disabled={busy || !a.hasSecret} onClick={() => startInAppLogin(a.id)}
+                                title={a.hasSecret ? 'Opens Zerodha\'s login page in a Rāma window; the login finishes by itself' : 'Store the API secret first'}>LOG IN TO KITE</button>
                         <button type="button" className="btn btn-sm" disabled={busy || !a.hasSecret} onClick={() => startLogin(a.id)}
-                                title={a.hasSecret ? 'Opens Zerodha\'s login page in your browser' : 'Store the API secret first'}>OPEN KITE LOGIN</button>
+                                title={a.hasSecret ? 'Opens Zerodha\'s login page in your browser; you paste the address back' : 'Store the API secret first'}>USE MY BROWSER</button>
                         {ss.state !== 'none' && (
                           <button type="button" className="btn btn-sm" disabled={busy}
                                   onClick={() => run(() => window.rama.kiteSession.logout(a.id), 'Logged out of Kite.')}>LOG OUT</button>

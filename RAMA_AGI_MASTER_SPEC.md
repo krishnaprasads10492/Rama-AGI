@@ -1871,6 +1871,7 @@ authenticated **Master session**, not merely an open store.
 | 198 | Using other applications' capabilities: the security model, written before the first adapter | decided, nothing built | Section 168. Master: "integrate apps directly ... auto-check online for various upgrades ... secure and safe is top most non-negotiable." RESEARCHED: MCP is the standard, and it enforces no security at the protocol level; the named attack classes are tool poisoning, rug pulls, tool shadowing, confused deputy, token passthrough, session hijacking, SSRF via connectors and rogue server registration, with NSA guidance published. DECIDED: capability not code, approval PINNED by manifest digest so a rug pull disables itself, least privilege per adapter, no credential passthrough, outbound through the one client with a host allowlist, tool output is DATA and may never be executed or alter policy, and "auto-check" means auto-REPORT (I6). NEXT: master picks the first adapter; the model is the gate it must pass. |
 | 199 | The ten avatars as a capability taxonomy, and the gap it exposes | decided; it reorders the work | Section 169. Master: "Do the analysis of avatars and their capabilities in deep and make sure the capabilites of ASI are aligned." MAPPED all ten to real subsystems with honest status: Kurma, Narasimha, Vamana, Parashurama, Rama and Buddha are REAL; Varaha, Krishna and Kalki are PARTIAL; **Matsya is MISSING** - there is no copy of the record anywhere but one machine, and Varaha (restore), Kalki (reset to known-good) and Matsya all depend on it. Narasimha names what this project actually does best: finding rules that are true in form and false in effect. NEXT: build Matsya (ciphertext-only replication, Section 159.3 D7's shape) BEFORE anything in Section 168, because three functions depend on it. |
 | 200 | White-hat capability: one place that says what is exposed about this installation, with no outward reach | done | Section 170. Master: "start implementation. Item denied to build - consider whitehat capability to mitigate threats/blackhat situations." Taken as the defensive form of Section 167's protect mandate. BUILT: `lib/threatPosture.cjs` - pure, no HTTP client, no `net`, no `child_process`, writes nothing, so it cannot become a scanner by a later edit - consolidating nine signals that all existed and were never read together (unpatched or EOL Node, tripwire mismatch, credential in a remote URL, refused or expired token, unreadable vault, weak vault KDF, secrets in .env, critical/high advisories). A missing signal reports as `unknown`, never `clear`. REFUSED permanently: scanning, probing, exploitation, retaliation, auto-remediation. Wired into `start.cjs --diagnose` (Rama.bat option 4). `scripts/verifyThreatPosture.cjs` 67 checks 0 failures; 25 mutations all killed. Its own tests found two real defects: an all-unknown assessment rolled up to `clear` (fixed by adding the `unknown` rung), and no test pinned a finding severity so a downgrade of `credential-in-remote` survived (fixed by asserting the whole severity table). Real run reports `compromised` for the known-true tripwire state plus 3 honest unknowns - no false positives. NOT verified: `vault-unreadable` has no live coverage (no vault on this machine) and the `audit` signal is always `unknown` without the registry. See Section 170.5. NEXT: Matsya - ciphertext-only backup and replication (Section 169 gap) before any Section 168 adapter. |
+| 298 | Step 1 of 238.6: log in to Zerodha inside Rāma - Kite's own page in a sandboxed window, the redirect captured, no pasting | built + verified against fakes; a real Kite login is master's machine only | SECTION 239. BUILT: `kiteLoginWindow.cjs` (sandboxed, isolated, no preload, own in-memory session, Kite-only https navigation, pop-ups denied, the redirect stopped before it loads and handed back once); `kiteSession:login-start` with `inApp: true` sharing one state-checked, single-use `complete()` with the paste path; LOG IN TO KITE as the primary button and USE MY BROWSER as the fallback; the redirect advice made https. VERIFIED: verifyKiteLoginWindow 16/0 (new, in the chain), verifyKite 293/0, broker, IPC-policy, reachability, principal-binding, invariants and the vite build green. NEXT: step 2 - StockMind's Today and Setup workspaces, with the login and a "Connect Zerodha" banner on them. |
 | 297 | What a strategy is (living, versioned, frozen at every measurement), a calmer StockMind in five workspaces, the Zerodha login fixed in-app, Rāma evolving with the Ollama models | PROPOSED; projection P-1 to P-6 approved ("continue") | SECTION 238. Strategy doctrine (238.2): evolves in versions never in place; three layers at three speeds (rules re-evolved on schedule, size and risk daily, the active strategy per regime); the asset protected first; derivatives as risk-defined structures with the option-chain limit stated. UI (238.3): Today, Chart, Strategies, Trades, Setup. Zerodha (238.4): the login is hidden under Models > Brokers and needs a pasted redirect URL; fix is a sandboxed in-app login that captures the request token itself. P4 (238.5): research, critic, builder and review roles under the 235.2 rule and 236.2 privacy line. NEXT: master's "continue" approves 238.2 to 238.6; then build in the order of 238.6, starting with the in-app Zerodha login. |
 | 296 | P3 part one: master's real fills against their strategies, realised result after charges, the day against the Rs 2,000 goal and loss limit | engine arithmetic done + verified on 3.14; Electron store, Kite read, route and panel NOT built yet | SECTION 237. Under D-a to D-d. BUILT: stateless stdlib `trade_attribution.py` - Kite fills normalised, priced by `costs.order_charges` at each fill's own date, linked by proposal only (one strong candidate within 3 sessions, otherwise ambiguous/weak/none for master), FIFO round trips long and short, per-strategy realised record, the seventh health vital, and the day's reading (goal met / loss limit / in progress / no trades, counsel that never adds risk, the return the goal implies on master's capital). VERIFIED: test_trade_attribution 36/0, 6 named mutations killed. NEXT: the encrypted `strategyTrades` domain, a read of Kite fills into it, an engine route over `assess`, master's link confirmation, and the day panel. |
 | 295 | D-e and D-g answered: personal data never reaches a cloud model; the installed app runs the engine suites and sends the results home | D-e recorded (enforcement built with P4, before any cloud call with trading data); D-g built + verified here, first real report awaited from master's machine | SECTION 236. D-e: trading, public and training data may go to the cloud model; identity, account identifiers, credentials and the machine's identity may not (236.2). D-g: the office machine stays install-free (I18); `run_all.py` runs every engine suite shape-only, `engineFeed.cjs` runs it on master's machine with the engine's own interpreter at most once a day after launch and ships the redacted report to `build-logs/field-reports/` through shipLog's transport, and `readFieldFeed.cjs` reads it here as a SessionStart hook (236.3). VERIFIED: test_run_all 12/0, verifyEngineFeed 28/0 (in npm run verify), end to end here 37 suites (21 pass, 16 not runnable for numpy/pandas) with no path leaked (236.4). NEXT: master launches Rāma normally on his machine; the first engine report closes the numpy-gated "NOT verified here" rows of 231, 232 and 233 or names what fails. Then P3. |
@@ -27705,3 +27706,48 @@ Design rules:
 6. The derivatives strategy layer (238.2).
 
 A further "continue" approves 238.2 to 238.6 as written.
+
+---
+
+## SECTION 239 — Step 1 of 238.6: logging in to Zerodha inside Rāma
+
+### 239.1 Master's approval
+
+"continue and think beyond to facilatate higher capabilities" approves 238.2 to 238.6. This is step 1 of the build order.
+
+### 239.2 Built
+
+- **`electron/lib/kiteLoginWindow.cjs`** (new). It opens Kite's own login page in a sandboxed window:
+  - sandboxed, with context isolation, no Node, no preload, no devtools and no `<webview>`;
+  - its own in-memory session `kite-login`, so Kite's cookies never mix with the app's, vanish when Rāma exits, and the app's CSP is not imposed on Kite's page;
+  - navigation only within `https://kite.zerodha.com`, and pop-ups denied;
+  - Kite's redirect back (any address off Kite carrying `request_token` or `status`) is stopped on `will-redirect` or `will-navigate` before it loads, handed back once, and the window closes;
+  - closing the window or waiting ten minutes ends the login with a reason.
+- **`kiteSession:login-start`** accepts `{ inApp: true }`. It opens the window and passes the captured redirect to `complete()`, which is now the one completion shared with `login-complete`: the same state check, the same single use, the same token exchange. If the window fails, nothing is left pending. No channel was added; the request gains one boolean, and the preload's `loginStart(accountId, opts)` forwards only that.
+- **Models → Brokers:**
+  - **LOG IN TO KITE** (primary) uses the in-app window.
+  - **USE MY BROWSER** keeps the old paste path as the fallback (I11).
+  - The redirect advice now names an https address, `https://127.0.0.1/`, instead of `http://`.
+- Moving the login onto StockMind's Setup workspace and a "Connect Zerodha" banner is step 2 (238.3).
+- The app-wide navigation guard in `main.cjs` is unchanged. Kite returns by an HTTP redirect, which that guard does not intercept and this window does.
+
+### 239.3 Verified, and what is not
+
+- `verifyKiteLoginWindow` **16/0** (new, in `npm run verify`), driven with a fake BrowserWindow:
+  - the window options, and no preload;
+  - allowed and refused addresses, including a look-alike host and `http`;
+  - a refused non-Kite address opens no window at all;
+  - pop-ups denied; an in-Kite navigation allowed and an off-Kite one stopped;
+  - the redirect captured once with the window closed and the timer cleared;
+  - closed and timed-out logins.
+- `verifyKite` **293/0** (5 new rows):
+  - an in-app login opens the window at Kite's address and never the browser;
+  - the captured redirect completes the login;
+  - a captured redirect with a state Rāma did not issue is refused, as the paste is;
+  - a closed window leaves nothing pending;
+  - a caller below the gate cannot open the window.
+- Unchanged and green: verifyBrokerAccounts 204, verifyBrokerAccountsUi 77, verifyIpcPolicy 94, verifyReachability 34, verifyPrincipalBinding 57, verifyCjsLoadable 9, verifyTypeScale 54, verifyInvariants all pass. `npm run build` exited 0 (bundle graph 21/0), and `build/` was removed.
+
+**NOT verified here:**
+- A real login to Kite. It needs master's Kite app, his credentials and a session on his machine.
+- That Kite's final hop is an HTTP redirect on every path, including TOTP. If it is ever a client-side navigation, the app-wide guard would also open the address in the browser. The token is still single-use, and the window still captures it.

@@ -43,6 +43,11 @@ function defaults() {
       return { id: info.instanceId || 'this-installation', label: info.instanceName || 'This installation', createdAt: info.provisionedAt || null };
     },
     openExternal: async (url) => { await require('electron').shell.openExternal(url); },
+    openLoginWindow: ({ url, parentContents }) => {
+      const { BrowserWindow } = require('electron');
+      const parent = parentContents ? BrowserWindow.fromWebContents(parentContents) : null;
+      return require('../lib/kiteLoginWindow.cjs').open({ BrowserWindow, url, parent });
+    },
     importBars: (body) => require('./marketIntel.cjs').postPath('/store/import', body, { timeout: 180000 }),
     // The runtime's own WebSocket (Section 214.1): Electron 44 runs Node 24, which has it built in.
     // Injected so the suite can drive the channel with a fake and no network.
@@ -82,12 +87,19 @@ function register(ipcMain, injected = {}) {
 
   const snapshot = () => accounts.snapshot(d.store, { self: d.self(), brokerIds: ['kite', 'dhan', 'upstox'], now: d.now() });
 
-  ipcMain.handle('kiteSession:login-start', gated(async (body) => {
+  ipcMain.handle('kiteSession:login-start', gated(async (body, e) => {
     const a = kiteAccount(body.accountId);
     if (a.error) return { ok: false, error: a.error };
     const state = crypto.randomBytes(12).toString('hex');
     pending.set(String(body.accountId), { state, at: d.now() });
     const url = kite.loginUrl(a.creds.apiKey, state);
+    // IN-APP (Section 238.4): Kite's page in a sandboxed window, the redirect captured before it loads
+    // and passed to the same completion the paste uses - the same state check, the same single use.
+    if (body.inApp === true && typeof d.openLoginWindow === 'function') {
+      const w = await d.openLoginWindow({ url, parentContents: e && e.sender });
+      if (!w || !w.ok) { pending.delete(String(body.accountId)); return { ok: false, inApp: true, error: (w && w.error) || 'The login did not finish.' }; }
+      return { ...(await complete(String(body.accountId), w.redirect)), inApp: true };
+    }
     let opened = false;
     try {
       if (new URL(url).hostname === 'kite.zerodha.com') { await d.openExternal(url); opened = true; }
@@ -95,14 +107,16 @@ function register(ipcMain, injected = {}) {
     return { ok: true, url, opened, expiresInSec: PENDING_TTL_MS / 1000 };
   }));
 
-  ipcMain.handle('kiteSession:login-complete', gated(async (body) => {
-    const id = String(body.accountId || '');
+  ipcMain.handle('kiteSession:login-complete', gated(async (body) => complete(String(body.accountId || ''), body.redirect)));
+
+  /** Finish a login from Kite's redirect address, pasted or captured. Single use, state-checked. */
+  async function complete(id, redirect) {
     const a = kiteAccount(id);
     if (a.error) return { ok: false, error: a.error };
     const p = pending.get(id);
     if (!p) return { ok: false, error: 'No login is waiting for this account. Press "Open Kite login" first.' };
     if (d.now() - p.at > PENDING_TTL_MS) { pending.delete(id); return { ok: false, error: 'That login timed out (10 minutes). Start it again.' }; }
-    const r = kite.parseRedirect(body.redirect);
+    const r = kite.parseRedirect(redirect);
     if (!r.ok) return { ok: false, error: r.error };
     if (!r.state || r.state !== p.state) {
       pending.delete(id);
@@ -113,7 +127,7 @@ function register(ipcMain, injected = {}) {
     if (!ex.ok) return { ok: false, error: `Kite refused the login: ${ex.message}` };
     accounts.saveSession(d.store, id, ex.session);
     return { ok: true, data: snapshot(), user: ex.session.userId };
-  }));
+  }
 
   /**
    * Read one part of master's own Kite account (Section 213, master's D1/D2).
