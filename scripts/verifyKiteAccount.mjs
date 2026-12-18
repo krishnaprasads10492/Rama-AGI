@@ -137,7 +137,7 @@ check('it uses the shared Tabs component rather than a hand-rolled strip',
   /import Tabs from '@components\/Tabs\.jsx'/.test(code) && /<Tabs\b/.test(code));
 check('no console.log', !/console\.log/.test(jsx + fs.readFileSync(path.join(ROOT, 'src/pages/StockMind/kiteAccountModel.js'), 'utf8')));
 const sm = fs.readFileSync(path.join(ROOT, 'src/pages/StockMind/StockMind.jsx'), 'utf8');
-check('StockMind mounts the panel on the YOUR BOOK tab', /tab === 'book' && <KiteAccount currentUser=\{currentUser\} \/>/.test(sm));
+check('StockMind mounts the panel on the TRADES workspace (Section 240)', /tab === 'trades' && <KiteAccount currentUser=\{currentUser\} \/>/.test(sm));
 
 // ─── The LIVE control (Section 214) ──────────────────────────────────────────────────────────────
 // Kept in this suite because it SHARES the money helpers: a live price must read exactly as the

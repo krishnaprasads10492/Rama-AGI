@@ -364,6 +364,31 @@ async function costsQuote({ instrument, entryPrice, exitPrice = null, quantity,
   return postPath('/costs/quote', { instrument, entryPrice, exitPrice, quantity, side, trades });
 }
 
+// ─── Today: the session against the goal (Section 240) ───────────────────────────
+//
+// The window sends the rows Kite's trades endpoint returned. Only the fields the engine reads are
+// forwarded, and at most MAX_DAY_FILLS of them, so this channel cannot carry anything else to the engine.
+// The engine prices each fill with the same cost table as `/costs/quote` and stores nothing; keeping a
+// record of fills is the trade store's job (238.6 step 4). A read on `stockmind.view`: it reaches no
+// network and writes nothing.
+
+const DAY_FILL_FIELDS = Object.freeze(['trade_id', 'order_id', 'tradingsymbol', 'exchange', 'product',
+  'transaction_type', 'quantity', 'average_price', 'fill_timestamp', 'exchange_timestamp']);
+const MAX_DAY_FILLS = 1000;
+const ISO_DAY = /^\d{4}-\d{2}-\d{2}$/;
+
+async function tradesDay({ fills = [], day = '', capital = null } = {}) {
+  if (!Array.isArray(fills)) return { ok: false, reason: 'the fills must be a list of Kite trades' };
+  if (fills.length > MAX_DAY_FILLS) return { ok: false, reason: `more than ${MAX_DAY_FILLS} fills in one session; not read` };
+  if (typeof day !== 'string' || !ISO_DAY.test(day)) return { ok: false, reason: 'the session day must be a date (YYYY-MM-DD)' };
+  const cap = Number(capital);
+  return postPath('/trades/day', {
+    fills: fills.map((f) => pickFields(f, DAY_FILL_FIELDS)),
+    day,
+    ...(capital !== null && Number.isFinite(cap) && cap > 0 ? { capital: cap } : {}),
+  }, { timeout: 30000 });
+}
+
 // Named candle snapshots (Section 153). Listing and loading are reads on `stockmind.view`; saving and
 // deleting change stored state, so they sit on `stockmind.request`. The window never sends bars: the
 // engine rebuilds the snapshot from the same data the chart shows, so only parameters travel here.
@@ -724,6 +749,7 @@ function register(ipcMain) {
     'market:strategy-template': strategyTemplate,
     'market:book-list':       bookList,
     'market:book-signals':    bookSignals,
+    'market:trades-day':      tradesDay,
     'market:dataset-list':    datasetList,
     'market:dataset-load':    datasetLoad,
     'market:costs-registry':  costsRegistry,
@@ -982,6 +1008,7 @@ module.exports = {
   ohlcv, inventory, symbolSearch, news, newsCoverage, newsBackfill, derivatives, optionChain,
   strategyBlocks, strategyValidate, strategyBacktest, strategyCode,
   strategyEvolve, bookKeep, bookList, bookRefresh, bookSignals, bookRetire, bookRestore, bookRemove,
+  tradesDay,
   datasetList, datasetLoad, datasetSave, datasetDelete,
   outcomeStats, modelsStatus, horizonsList, predictMulti, trainHorizons,
   startScheduler, stopScheduler, schedulerStatus,

@@ -196,6 +196,8 @@ const RAMA_API = {
     bookRetire:       (opts) => ipcRenderer.invoke('market:book-retire', opts),
     bookRestore:      (opts) => ipcRenderer.invoke('market:book-restore', opts),
     bookRemove:       (opts) => ipcRenderer.invoke('market:book-remove', opts),
+    // Today's Kite fills against the daily goal, after charges (Section 240). A read; nothing is stored.
+    tradesDay:        (opts) => ipcRenderer.invoke('market:trades-day', opts),
     // Named candle snapshots (Section 153). List and load are reads; save and delete are requests.
     // Loading draws a snapshot on the chart and feeds nothing else.
     datasetList:      (opts) => ipcRenderer.invoke('market:dataset-list', opts),

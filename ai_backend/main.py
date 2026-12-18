@@ -43,6 +43,7 @@ Endpoints:
   POST /strategy/book/refresh — forward-test the stale (or named) ones on newer bars
   POST /strategy/book/{retire,restore,remove} — master's acts only
   GET  /strategy/book/signals — what each kept rule says on its last stored bar
+  POST /trades/day            — today's Kite fills against the daily goal, after charges; stores nothing
 
 Started by electron/ipc/aiProcess.cjs (spawn python -u main.py), reached from
 the renderer through electron/ipc/marketIntel.cjs — this process itself has
@@ -1716,6 +1717,25 @@ def ledger_note(req: LedgerNoteRequest):
     except Exception as e:
         logger.error(f"Ledger note error: {e}", exc_info=True)
         raise HTTPException(status_code=500, detail=str(e))
+
+
+# ── Today: the session against the goal (spec Section 240) ───────────────────
+
+class TradesDayRequest(BaseModel):
+    fills:   list[dict] = Field(default_factory=list, max_length=1000)
+    day:     str = Field(..., pattern=r"^\d{4}-\d{2}-\d{2}$")
+    capital: Optional[float] = Field(default=None, gt=0)
+
+
+@app.post("/trades/day")
+def trades_day(req: TradesDayRequest):
+    """Today's Kite fills against the Rs 2,000 goal and the loss limit, after charges. Stores nothing."""
+    try:
+        from engine import trade_attribution
+        return trade_attribution.today(req.fills, day=req.day, capital=req.capital)
+    except Exception as e:
+        logger.error(f"Trades day reading failed: {e}", exc_info=True)
+        return {"ok": False, "reason": str(e)}
 
 
 # ── Alerts (spec Section 75) ─────────────────────────────────────────────────

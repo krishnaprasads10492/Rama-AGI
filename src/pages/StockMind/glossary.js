@@ -395,7 +395,7 @@ export const TERMS = {
   yourFills: {
     term: 'Your fills', group: 'chart',
     short: 'Arrows on the bars where you actually bought or sold.',
-    long: 'Drawn from your own recorded trades in YOUR BOOK. This is what turns a chart into "where am '
+    long: 'Drawn from your own recorded trades in YOUR BOOK, under TRADES. This is what turns a chart into "where am '
       + 'I inside this move" rather than an abstract picture.',
     seeAlso: ['fill', 'position'],
   },
@@ -521,7 +521,7 @@ export const TERMS = {
     term: 'Probability', group: 'signals',
     short: 'The modelled chance of reaching T1 before the stop.',
     long: 'A model output, not a promise, and worth little while no model has cleared the acceptance '
-      + 'gate — see the ENGINE tab for whether one has. Treat it as the engine\'s opinion rather than '
+      + 'gate — see SETUP for whether one has. Treat it as the engine\'s opinion rather than '
       + 'a measured frequency.',
     seeAlso: ['acceptanceGate', 'probabilityBasis'],
   },
@@ -1075,7 +1075,7 @@ export const TERMS = {
     term: 'Status', group: 'engine',
     short: 'What the last request did: idle, requesting, done, or error.',
     long: 'It refers to the most recent signal request on this screen, not to the health of the engine. '
-      + 'The ENGINE tab is where engine health lives.',
+      + 'SETUP is where engine health lives.',
     seeAlso: ['modelsTrained'],
   },
   absorbedEngine: {

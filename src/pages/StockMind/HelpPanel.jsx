@@ -154,7 +154,7 @@ export default function HelpPanel() {
               luck.
             </Step>
             <Step n={5} title="Record what you actually trade">
-              YOUR BOOK is the only way Rāma can watch your stops, your holding periods and your
+              YOUR BOOK, under TRADES, is the only way Rāma can watch your stops, your holding periods and your
               concentration — and the only way the chart can mark where you got in. Include the stop
               and the reason; without them, "was I right or lucky?" has no answer later.
             </Step>

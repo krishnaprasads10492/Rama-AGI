@@ -1871,6 +1871,7 @@ authenticated **Master session**, not merely an open store.
 | 198 | Using other applications' capabilities: the security model, written before the first adapter | decided, nothing built | Section 168. Master: "integrate apps directly ... auto-check online for various upgrades ... secure and safe is top most non-negotiable." RESEARCHED: MCP is the standard, and it enforces no security at the protocol level; the named attack classes are tool poisoning, rug pulls, tool shadowing, confused deputy, token passthrough, session hijacking, SSRF via connectors and rogue server registration, with NSA guidance published. DECIDED: capability not code, approval PINNED by manifest digest so a rug pull disables itself, least privilege per adapter, no credential passthrough, outbound through the one client with a host allowlist, tool output is DATA and may never be executed or alter policy, and "auto-check" means auto-REPORT (I6). NEXT: master picks the first adapter; the model is the gate it must pass. |
 | 199 | The ten avatars as a capability taxonomy, and the gap it exposes | decided; it reorders the work | Section 169. Master: "Do the analysis of avatars and their capabilities in deep and make sure the capabilites of ASI are aligned." MAPPED all ten to real subsystems with honest status: Kurma, Narasimha, Vamana, Parashurama, Rama and Buddha are REAL; Varaha, Krishna and Kalki are PARTIAL; **Matsya is MISSING** - there is no copy of the record anywhere but one machine, and Varaha (restore), Kalki (reset to known-good) and Matsya all depend on it. Narasimha names what this project actually does best: finding rules that are true in form and false in effect. NEXT: build Matsya (ciphertext-only replication, Section 159.3 D7's shape) BEFORE anything in Section 168, because three functions depend on it. |
 | 200 | White-hat capability: one place that says what is exposed about this installation, with no outward reach | done | Section 170. Master: "start implementation. Item denied to build - consider whitehat capability to mitigate threats/blackhat situations." Taken as the defensive form of Section 167's protect mandate. BUILT: `lib/threatPosture.cjs` - pure, no HTTP client, no `net`, no `child_process`, writes nothing, so it cannot become a scanner by a later edit - consolidating nine signals that all existed and were never read together (unpatched or EOL Node, tripwire mismatch, credential in a remote URL, refused or expired token, unreadable vault, weak vault KDF, secrets in .env, critical/high advisories). A missing signal reports as `unknown`, never `clear`. REFUSED permanently: scanning, probing, exploitation, retaliation, auto-remediation. Wired into `start.cjs --diagnose` (Rama.bat option 4). `scripts/verifyThreatPosture.cjs` 67 checks 0 failures; 25 mutations all killed. Its own tests found two real defects: an all-unknown assessment rolled up to `clear` (fixed by adding the `unknown` rung), and no test pinned a finding severity so a downgrade of `credential-in-remote` survived (fixed by asserting the whole severity table). Real run reports `compromised` for the known-true tripwire state plus 3 honest unknowns - no false positives. NOT verified: `vault-unreadable` has no live coverage (no vault on this machine) and the `audit` signal is always `unknown` without the registry. See Section 170.5. NEXT: Matsya - ciphertext-only backup and replication (Section 169 gap) before any Section 168 adapter. |
+| 299 | Step 2 of 238.6: StockMind in five workspaces (TODAY, CHART, STRATEGIES, TRADES, SETUP), and TODAY reading the day against the ₹2,000 goal from Kite's own fills | built + verified (models run, page read as source); not rendered here; a real day needs master's Kite session | SECTION 240. BUILT: `workspacesModel.js` (five workspaces plus BOARD and HELP kept apart, StockMind opens on TODAY, the instrument form only on CHART, STRATEGIES and the board, every old panel re-homed, derivatives and news under STRATEGIES → WHY); `TodayPanel.jsx` + `todayModel.js` (the setup line, the day net after charges against the goal and loss limit with the engine's counsel, the actionable alerts, the kept strategies sick first); `trade_attribution.today()` + `POST /trades/day` + `market:trades-day` (one session by construction, ten Kite fields forwarded, at most 1,000, stores nothing); the Zerodha line on TODAY (when needed) and SETUP (always), with LOG IN TO KITE or OPEN BROKERS. VERIFIED: verifyToday 81/0, verifyTradesDay 21/0, verifyKiteBanner 20/0 (all new, in the chain), test_trade_attribution 45/0, 38 of 38 mutations caught, verifyKiteAccount and verifyEngineSetupUi re-pinned and green, invariants and the vite build green. test_trades_day_route SKIPs here (no FastAPI, I18) and reports through the engine feed. NEXT: CHART's tools into a side drawer, then step 3, the projection P-1 to P-6. |
 | 298 | Step 1 of 238.6: log in to Zerodha inside Rāma - Kite's own page in a sandboxed window, the redirect captured, no pasting | built + verified against fakes; a real Kite login is master's machine only | SECTION 239. BUILT: `kiteLoginWindow.cjs` (sandboxed, isolated, no preload, own in-memory session, Kite-only https navigation, pop-ups denied, the redirect stopped before it loads and handed back once); `kiteSession:login-start` with `inApp: true` sharing one state-checked, single-use `complete()` with the paste path; LOG IN TO KITE as the primary button and USE MY BROWSER as the fallback; the redirect advice made https. VERIFIED: verifyKiteLoginWindow 16/0 (new, in the chain), verifyKite 293/0, broker, IPC-policy, reachability, principal-binding, invariants and the vite build green. NEXT: step 2 - StockMind's Today and Setup workspaces, with the login and a "Connect Zerodha" banner on them. |
 | 297 | What a strategy is (living, versioned, frozen at every measurement), a calmer StockMind in five workspaces, the Zerodha login fixed in-app, Rāma evolving with the Ollama models | PROPOSED; projection P-1 to P-6 approved ("continue") | SECTION 238. Strategy doctrine (238.2): evolves in versions never in place; three layers at three speeds (rules re-evolved on schedule, size and risk daily, the active strategy per regime); the asset protected first; derivatives as risk-defined structures with the option-chain limit stated. UI (238.3): Today, Chart, Strategies, Trades, Setup. Zerodha (238.4): the login is hidden under Models > Brokers and needs a pasted redirect URL; fix is a sandboxed in-app login that captures the request token itself. P4 (238.5): research, critic, builder and review roles under the 235.2 rule and 236.2 privacy line. NEXT: master's "continue" approves 238.2 to 238.6; then build in the order of 238.6, starting with the in-app Zerodha login. |
 | 296 | P3 part one: master's real fills against their strategies, realised result after charges, the day against the Rs 2,000 goal and loss limit | engine arithmetic done + verified on 3.14; Electron store, Kite read, route and panel NOT built yet | SECTION 237. Under D-a to D-d. BUILT: stateless stdlib `trade_attribution.py` - Kite fills normalised, priced by `costs.order_charges` at each fill's own date, linked by proposal only (one strong candidate within 3 sessions, otherwise ambiguous/weak/none for master), FIFO round trips long and short, per-strategy realised record, the seventh health vital, and the day's reading (goal met / loss limit / in progress / no trades, counsel that never adds risk, the return the goal implies on master's capital). VERIFIED: test_trade_attribution 36/0, 6 named mutations killed. NEXT: the encrypted `strategyTrades` domain, a read of Kite fills into it, an engine route over `assess`, master's link confirmation, and the day panel. |
@@ -27751,3 +27752,86 @@ A further "continue" approves 238.2 to 238.6 as written.
 **NOT verified here:**
 - A real login to Kite. It needs master's Kite app, his credentials and a session on his machine.
 - That Kite's final hop is an HTTP redirect on every path, including TOTP. If it is ever a client-side navigation, the app-wide guard would also open the address in the browser. The token is still single-use, and the window still captures it.
+
+---
+
+## SECTION 240 — Step 2 of 238.6: StockMind in five workspaces, with TODAY and SETUP
+
+### 240.1 Master's approval
+
+"continue" after Section 239. This is step 2 of the approved build order (238.6), built to the design rules of 238.3.
+
+### 240.2 Built
+
+**Five workspaces** (`src/pages/StockMind/workspacesModel.js`, new):
+- The strip reads TODAY, CHART, STRATEGIES, TRADES, SETUP, and StockMind opens on TODAY.
+- The board (Section 97) and the help (Section 104) are kept, as two quieter items at the right of the strip (I11).
+- The instrument form (instrument, money, the load and signal buttons) shows only on CHART, STRATEGIES and the board. It used to sit above every tab, including the ones that never use an instrument.
+
+| Old tab | Now |
+|---|---|
+| CHART | CHART |
+| ⚗ STRATEGISE (now, build and test, evolve, projection, why) | STRATEGIES, with the same sub-tabs |
+| YOUR BOOK (the Zerodha account, the ledger Rāma records) | TRADES |
+| ENGINE: the engine setup and the engine state | SETUP |
+| ENGINE: derivatives and news | STRATEGIES → WHY, with the rest of the evidence |
+| ? HELP | ? HELP |
+| ◈ WORKSPACE | ◈ BOARD, with the same saved layout |
+
+Help and glossary sentences that named the ENGINE tab now name SETUP. YOUR BOOK is named as the card under TRADES.
+
+**TODAY** (`TodayPanel.jsx` and `todayModel.js`, new). At most four cards, each with one act:
+1. **What needs setting up**, only when something does: the Zerodha line, and the engine when it is not running, with OPEN SETUP.
+2. **The day.** The engine's reading of today's Kite fills against the ₹2,000 goal and the ₹2,000 loss limit (D-a), net after charges:
+   - the engine's counsel sentence, the net, and one bar from the loss limit to the goal with a tick at zero;
+   - the realised result and the charges, and any position not paired today, named with its sign;
+   - "how this is read": the scope, the return the goal implies on Kite's equity net (D-d), and any rows not counted.
+   - It is read on opening, on READ AGAIN, and when a Zerodha login completes. There is no timer.
+3. **Needs your attention**, only when some alerts may be acted on (Section 75): the first three, and OPEN TRADES.
+4. **Your kept strategies**: sick first, then weakening, then not yet measured, then healthy. Within one health, a rule whose conditions are met comes first. At most five rows. Each row is the book's own view (`bookEntryView`), so TODAY and STRATEGIES cannot describe one strategy two ways.
+
+**The day reading** (engine and bridge):
+- `trade_attribution.today()` reads one session. A fill from another day is counted and left out, so "one session" holds by construction. The reading carries what is still open (`day.open`) and a scope sentence. It proposes no strategy for a fill.
+- `POST /trades/day` accepts at most 1,000 fills, an ISO day and a capital above zero. It stores nothing.
+- `market:trades-day` sits with the reads on `stockmind.view`. It forwards only the ten Kite fields the engine reads, so a token or an account id in a row never reaches the engine, and it checks the size, the day and the capital itself. Its one outward call is `/trades/day`. The preload exposes it as `marketIntel.tradesDay`.
+
+**The Zerodha line** (`kiteBannerModel.js` and `KiteConnectBanner.jsx`, new):
+- TODAY shows it only when something needs doing. SETUP always shows it, including the live session: who is logged in, and that the session ends at 6 AM IST.
+- Every state has an act that works. LOG IN TO KITE opens the in-app window of Section 239. OPEN BROKERS opens Models on its Brokers tab, where the Kite app's key and secret are added once.
+- A completed login re-reads the day.
+
+### 240.3 Decisions taken here
+
+- **The day is read before the trade store exists.** Kite's trades endpoint returns the current session, so TODAY can read the day now, read-only and stateless. What it cannot do without the store is stated on the card: a position opened on an earlier day and closed today has no entry, so its result is not in the figure.
+- **No link proposals on TODAY.** Without the earlier fills, a proposal would rest on half the evidence. Linking stays in step 4.
+- **The board keeps its layout.** Its storage key (`rama.stockmind.workspace`) and panel ids are unchanged, so master's arrangement survives the rename.
+
+### 240.4 Verified, and what is not
+
+- `verifyToday` **81/0** (new, in `npm run verify`):
+  - the five workspaces, their order, the two views, the default, and where the form shows;
+  - the session day in IST (20:00 UTC on the 15th is the 16th);
+  - why the day cannot be read, in each case; the request; capital from the equity net and never guessed;
+  - the day view in every status: tone, the clamped bar, the figures, the open line, the details, and refusals;
+  - the attention card, and the kept strategies' order, limits and labels;
+  - no sentence says buy, sell or order;
+  - the panel reads Kite for `trades` and `funds` only, only on a live session, with no timer and no login or broker write;
+  - every panel the old tabs held is still mounted (14 checks).
+- `verifyTradesDay` **21/0** (new, in the chain): the gate, the ten forwarded fields (a token, a key and an account id planted in a row do not pass), the size limit at 1,000 and 1,001, the day and capital checks, the one outward call, the preload, and the route's declared limits.
+- `verifyKiteBanner` **20/0** (new, in the chain): both places, every state, the two acts, the router call, the login re-reading the page, and the two mounts.
+- `test_trade_attribution` **45/0** (9 new rows): what is still open, one session by construction, the scope, no proposals.
+- `test_trades_day_route` (new): exercises the route over HTTP. It SKIPs here because FastAPI is not installed on this machine (I18). It runs on master's machine and reaches the repository through the engine feed (Section 236).
+- **Mutation tests: 38 of 38 planted defects caught**, across the models, the panel, the page, the bridge, the preload, the engine and the banner. They include: the day read in UTC, the access token let through, the fills forwarded raw, the size limit off by one, retired strategies shown, weakening ranked above sick, a polling timer added, the order book read as well, and the form shown on every workspace. The banner's first version also caught 9 of 9.
+- Updated pins, green: verifyKiteAccount 79/0 (the account on TRADES) and verifyEngineSetupUi 36/0 (the engine setup on SETUP).
+- Unchanged and green: verifyStrategyBook 50, verifyEvolve 103, verifyKite 293, verifyKiteLoginWindow 16, verifyBrokerAccounts 204, verifyBrokerAccountsUi 77, verifyIpcPolicy 94, verifyReachability 34, verifyPrincipalBinding 57, verifyCjsLoadable 9, verifyTypeScale 54, verifyGlossary 48, verifyTabs, the chart suites, verifyDatasetsUi 135, verifyMarketClock 134, and verifyInvariants all pass.
+- Python `run_all`: 22 suites pass and 16 are not runnable here (numpy, pandas or FastAPI absent). None fail.
+- `npm run build` exited 0 (bundle graph 21/0), and `build/` was removed.
+
+**NOT verified here:**
+- The page has not been rendered. The suites read the source and run the models, so layout and spacing are for master's eyes.
+- A real day reading. It needs a live Kite session and real fills.
+- The route over HTTP, until the engine feed reports `test_trades_day_route` from master's machine.
+
+### 240.5 Next
+
+Step 2 continues with CHART: its tools move into a side drawer, closed by default (238.3). Then step 3, the projection P-1 to P-6.

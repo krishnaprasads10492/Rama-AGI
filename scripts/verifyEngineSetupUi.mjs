@@ -76,7 +76,7 @@ check('every bridge member it calls is in the preload', (() => { const pre = fs.
 check('no font size is a literal number', !/fontSize:\s*['"]?\d/.test(code));
 check('no console.log', !/console\.log/.test(code));
 const sm = fs.readFileSync(path.join(ROOT, 'src/pages/StockMind/StockMind.jsx'), 'utf8');
-check('the ENGINE tab shows it with the config permission', /tab === 'engine' && <EngineSetup canConfig=\{canConfig\} \/>/.test(sm) && /import EngineSetup from '\.\/EngineSetup\.jsx'/.test(sm));
+check('the SETUP workspace shows it with the config permission (Section 240)', /tab === 'setup' && <EngineSetup canConfig=\{canConfig\} \/>/.test(sm) && /import EngineSetup from '\.\/EngineSetup\.jsx'/.test(sm));
 
 console.log(`\n  ${pass} passed, ${fail} failed`);
 process.exit(fail ? 1 : 0);

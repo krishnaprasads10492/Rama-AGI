@@ -5,7 +5,7 @@ import { stateOf, headline, details, actions, outputLines, shouldPoll } from './
 /**
  * EngineSetup - make the StockMind engine runnable on this machine (spec Section 154).
  *
- * Shown in the ENGINE tab. It reports whether a supported Python (3.10 to 3.12) exists, whether the engine
+ * Shown on the SETUP workspace (Section 240). It reports whether a supported Python (3.10 to 3.12) exists, whether the engine
  * environment exists and imports, and offers the two explicit actions: build the environment, and (Windows,
  * only when winget exists) install Python 3.12 for this user. Neither starts by itself. While a setup runs the
  * panel asks for status every two seconds and stops when it ends.

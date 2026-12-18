@@ -207,11 +207,15 @@ def day_reading(fills: list, day: str, *, capital: Optional[float] = None, goal:
     was made even if the position closes later. That is how a contract note reads.
     """
     todays = [f for f in fills if f["day"] == day]
+    open_now: dict = {}
     if not todays:
         status, counsel = "no-trades", "No trades today."
         realised = charges = net = 0.0
     else:
         rt = round_trips([f for f in fills if f["day"] <= day])
+        # STILL OPEN IS NOT REALISED (Section 240). A position opened today and not yet closed is
+        # carried here so the reading can say what it does not count, rather than read as complete.
+        open_now = {s: q for s, q in rt["open"].items() if q}
         realised = round(sum(t["gross"] for t in rt["trips"] if t["day"] == day), 2)
         charges = round(sum((charges_of(f)["total"] or 0.0) for f in todays), 2)
         net = round(realised - charges, 2)
@@ -232,7 +236,7 @@ def day_reading(fills: list, day: str, *, capital: Optional[float] = None, goal:
     if cap and cap > 0:
         implied = round(goal * SESSIONS_PER_YEAR / cap * 100.0, 1)
     return {"day": day, "status": status, "realised": realised, "charges": charges, "net": net,
-            "goal": goal, "lossLimit": abs(loss_limit), "counsel": counsel,
+            "goal": goal, "lossLimit": abs(loss_limit), "counsel": counsel, "open": open_now,
             "goalImpliesPctPerYear": implied,
             "goalBasis": (f"Rs {goal:,.0f} a day over {SESSIONS_PER_YEAR} sessions is {implied}% a year on Rs {cap:,.0f}"
                           if implied is not None else "capital not read, so the return the goal implies is unknown")}
@@ -253,3 +257,28 @@ def assess(raw_fills: list, *, day: Optional[str] = None, strategies: Optional[l
     proposals = {f["id"]: propose_link(f, strategies or []) for f in fills if not (links or {}).get(f["id"])}
     return {"ok": True, "fills": len(fills), "refusedFills": refused, "day": day_reading(fills, d, capital=capital,
             goal=goal, loss_limit=loss_limit), "record": strategy_record(fills, links or {}), "proposals": proposals}
+
+
+SAME_DAY_ONLY = ("Read from Kite's trades for today only. A position opened on an earlier day and closed today "
+                 "has no entry here, so its result is not in this figure.")
+
+
+def today(raw_fills: list, *, day: str, capital: Optional[float] = None) -> dict:
+    """
+    StockMind's Today card (Section 240): the session against the goal and the loss limit, and nothing else.
+
+    Kite's trades endpoint returns the current session only, so the reading is always of one day and says
+    so. No strategy is proposed for a fill here: without the kept record of earlier fills a proposal would
+    rest on half the evidence, so linking waits for the trade store (238.6 step 4).
+    """
+    fills, refused, other_days = [], 0, 0
+    for r in raw_fills or []:
+        f = normalise(r)
+        if f is None:
+            refused += 1
+        elif f["day"] != day:
+            other_days += 1          # counted and left out, so "one session" is true by construction
+        else:
+            fills.append(f)
+    return {"ok": True, "fills": len(fills), "refusedFills": refused, "otherDays": other_days,
+            "day": day_reading(fills, day, capital=capital), "scope": SAME_DAY_ONLY}

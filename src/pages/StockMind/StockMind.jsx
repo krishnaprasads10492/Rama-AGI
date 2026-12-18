@@ -11,6 +11,9 @@ import EngineSetup from './EngineSetup.jsx';
 import KiteFetch from './KiteFetch.jsx';
 import KiteAccount from './KiteAccount.jsx';
 import KiteLive from './KiteLive.jsx';
+import KiteConnectBanner from './KiteConnectBanner.jsx';
+import TodayPanel from './TodayPanel.jsx';
+import { WORKSPACES, VIEWS, DEFAULT_WORKSPACE, showsInstrumentForm } from './workspacesModel.js';
 import DatasetPanel, { SnapshotBanner } from './DatasetPanel.jsx';
 import { createSequence, isUnsaved, unsavedBadge, LABELS, TIPS } from './datasetModel.js';
 import HelpPanel from './HelpPanel.jsx';
@@ -196,9 +199,9 @@ export default function StockMind() {
   const [derivs, setDerivs]   = useState(null);
   const [engine, setEngine]   = useState(null);
 
-  // Tabs rather than one long scroll (Section 79). Seven stacked cards was the cramming; the
-  // chart is the primary surface and everything else is a deliberate visit.
-  const [tab, setTab] = useState('chart');
+  // Five workspaces rather than one long scroll (Sections 79, 240). StockMind opens on TODAY, which
+  // answers what master comes to learn first: the day against its goal, and what needs him.
+  const [tab, setTab] = useState(DEFAULT_WORKSPACE);
   // The four faces of one activity (Section 105): what a rule says NOW, the same rule over history,
   // the forward range, and the evidence under all three.
   const [strat, setStrat] = useState('now');
@@ -604,7 +607,7 @@ export default function StockMind() {
         )}
       </div>
 
-      {/* Tabs, not a seven-card scroll (Section 79). The chart is the primary surface. */}
+      {/* Workspaces, not a seven-card scroll (Sections 79, 240). */}
       <div style={{
         display: 'flex', gap: '2px', padding: '0 20px', background: 'var(--surface)',
         borderBottom: '1px solid var(--border)', flexShrink: 0,
@@ -622,37 +625,40 @@ export default function StockMind() {
 
             So eight tabs became six, and the four strategy surfaces became sub-tabs of one. The chart
             stays separate because it is the reference surface every other tab talks about. */}
-        {[
-          ['chart', 'CHART'],
-          ['strategise', '⚗ STRATEGISE'],
-          ['book', 'YOUR BOOK'],
-          ['engine', 'ENGINE'],
-          // HELP last in the strip and first in the answer to "what is this" (Section 104). A module
-          // whose every screen needs a glossary should carry the glossary, not assume master will find
-          // it elsewhere.
-          ['help', '? HELP'],
-          // The draggable multi-window mode (Section 97). ADDED alongside the tabs rather than
-          // replacing them: tabs are faster for a single focused question, a board is better for
-          // watching several things at once, and removing a working layout to add a new one would
-          // be a capability regression. Master picks per task.
-          ['workspace', '◈ WORKSPACE'],
-        ].map(([id, label]) => (
-          <button key={id} type="button" role="tab" aria-selected={tab === id}
-                  onClick={() => setTab(id)}
+        {/* ── FIVE WORKSPACES, NAMED AFTER WHAT MASTER IS DOING (Section 240) ─────────────────────
+            Master: "I'm seeing stock mind and related things have more congested in UI." The six tabs
+            were named after tools, and the instrument form sat above all of them. The five workspaces
+            and their order live in `workspacesModel.js`. The board (Section 97) and the help (Section
+            104) are kept, quieter and apart, because they are ways of looking rather than places to
+            work; removing either would be a capability regression (I11). */}
+        {[...WORKSPACES, ...VIEWS].map((w, i) => (
+          <button key={w.id} type="button" role="tab" aria-selected={tab === w.id}
+                  onClick={() => setTab(w.id)} title={w.hint}
                   style={{
-                    padding: '8px 14px', fontSize: FS.denseLg, letterSpacing: '0.08em',
+                    padding: '8px 14px', letterSpacing: '0.08em',
+                    fontSize: i < WORKSPACES.length ? FS.denseLg : FS.dense,
+                    marginLeft: i === WORKSPACES.length ? 'auto' : 0,
                     background: 'none', cursor: 'pointer',
                     border: 'none',
-                    borderBottom: `2px solid ${tab === id ? 'var(--magenta)' : 'transparent'}`,
-                    color: tab === id ? 'var(--text)' : 'var(--muted)',
-                    fontWeight: tab === id ? 700 : 400,
+                    borderBottom: `2px solid ${tab === w.id ? 'var(--magenta)' : 'transparent'}`,
+                    color: tab === w.id ? 'var(--text)' : 'var(--muted)',
+                    fontWeight: tab === w.id ? 700 : 400,
                   }}>
-            {label}
+            {w.label}
           </button>
         ))}
       </div>
 
       <div style={{ flex: 1, overflow: 'auto', padding: '20px', display: 'flex', flexDirection: 'column', gap: '16px' }}>
+
+        {/* TODAY: the day against its goal, what needs master, the kept strategies (Section 240). A
+            setup problem is said here once, as a banner leading to SETUP, instead of in every panel. */}
+        {tab === 'today' && (
+          <TodayPanel currentUser={currentUser} canView={canView} engine={engine} onOpen={setTab} />
+        )}
+
+        {/* The instrument form shows only where an instrument is being chosen (Section 240). */}
+        {showsInstrumentForm(tab) && (<>
 
         {/* ── The request form, in three labelled groups (Section 104) ──────────────────────────
             IT WAS ONE UNDIFFERENTIATED GRID of six fields over a flat row of four buttons, which
@@ -959,6 +965,7 @@ override where an unlisted ticker should be looked up.">
             )}
           </div>
         )}
+        </>)}
 
         {/* Chart */}
         {/* ── Workspace: the same surfaces, arrangeable and poppable (Section 97) ──
@@ -967,7 +974,7 @@ override where an unlisted ticker should be looked up.">
         {/* No negative margin on the board wrapper below. `margin: -20px` was cancelling the parent's
             padding, which made the board 40px WIDER than its container — and with `overflow: hidden`
             on the board, panels near the right edge were clipped rather than contained (Section 100). */}
-        {tab === 'workspace' && (
+        {tab === 'board' && (
           // `minWidth: 0` on the flex wrapper as well, and a real minimum height. The board's children
           // are absolutely positioned, so without these it is sized by an intrinsic width of zero
           // (Section 105).
@@ -1094,8 +1101,8 @@ override where an unlisted ticker should be looked up.">
                   drawn by a switch on another tab must be traceable to that switch. */}
               {coneOn && (
                 <button type="button" className="btn btn-sm"
-                        onClick={() => { setTab('strategise'); setStrat('projection'); }}
-                        title="The projection is drawn from STRATEGISE → PROJECTION">
+                        onClick={() => { setTab('strategies'); setStrat('projection'); }}
+                        title="The projection is drawn from STRATEGIES → PROJECTION">
                   projection on ⚗
                 </button>
               )}
@@ -1145,9 +1152,9 @@ override where an unlisted ticker should be looked up.">
             side on purpose: the book below is what Rāma recorded, this is what Zerodha holds, and a
             gap between them is something master should be able to see rather than reconcile blind.
             Renders nothing without a SuperAdmin and a registered Zerodha account. */}
-        {tab === 'book' && <KiteAccount currentUser={currentUser} />}
+        {tab === 'trades' && <KiteAccount currentUser={currentUser} />}
 
-        {tab === 'book' && (
+        {tab === 'trades' && (
           <BookPanel currentUser={currentUser} canConfig={canConfig}
                      symbol={sym} exchange={exchange} lastClose={lastClose}
                      onPickSymbol={(s) => { setSymbol(s); setTab('chart'); }} />
@@ -1157,9 +1164,9 @@ override where an unlisted ticker should be looked up.">
         {tab === 'help' && <HelpPanel />}
 
         {/* ── STRATEGISE: one activity, four faces ─────────────────────────────────────────────── */}
-        {tab === 'strategise' && (
+        {tab === 'strategies' && (
           <div style={{ display: 'flex', alignItems: 'center', gap: '4px', flexWrap: 'wrap' }}
-               role="tablist" aria-label="Strategise">
+               role="tablist" aria-label="Strategies">
             {[
               ['now', 'NOW', 'What a reading of this instrument says at this moment'],
               ['build', 'BUILD & TEST', 'A rule, judged over history the search never saw'],
@@ -1190,19 +1197,19 @@ override where an unlisted ticker should be looked up.">
           </div>
         )}
 
-        {tab === 'strategise' && strat === 'build' && (
+        {tab === 'strategies' && strat === 'build' && (
           <StrategyBuilder currentUser={currentUser} canRequest={canRequest}
                            symbol={sym} exchange={exchange} interval={barInterval}
                            capital={capital} riskPct={riskPct} />
         )}
 
-        {tab === 'strategise' && strat === 'evolve' && (
+        {tab === 'strategies' && strat === 'evolve' && (
           <EvolvePanel currentUser={currentUser} canRequest={canRequest}
                        symbol={sym} exchange={exchange} interval={barInterval}
                        capital={capital} riskPct={riskPct} />
         )}
 
-        {tab === 'strategise' && strat === 'why' && (
+        {tab === 'strategies' && strat === 'why' && (
           <WhyPanel currentUser={currentUser} symbol={sym} exchange={exchange}
                     thesis={held?.thesis || null} />
         )}
@@ -1211,7 +1218,7 @@ override where an unlisted ticker should be looked up.">
             forward view, which makes it a strategy question rather than a chart setting — and it still
             draws on THE SAME CHART, which is what he asked for: the cone renders under CHART whenever
             it is switched on here. */}
-        {tab === 'strategise' && strat === 'projection' && (
+        {tab === 'strategies' && strat === 'projection' && (
           <div className="hud-card" style={{ padding: '16px', display: 'flex',
             flexDirection: 'column', gap: '12px' }}>
             <div style={{ display: 'flex', alignItems: 'center', gap: '10px', flexWrap: 'wrap' }}>
@@ -1280,7 +1287,7 @@ override where an unlisted ticker should be looked up.">
         {/* THE SIGNALS TAB RENDERED NOTHING AT ALL before a request (Section 102): the whole block
             was gated on `result`, so clicking the tab gave master a blank page with no explanation
             and no way to tell it apart from a crash. */}
-        {tab === 'strategise' && strat === 'now' && !result && (
+        {tab === 'strategies' && strat === 'now' && !result && (
           <div className="hud-card" style={{ padding: '20px', display: 'flex',
             flexDirection: 'column', gap: '10px', alignItems: 'flex-start' }}>
             <div className="section-label">SIGNALS</div>
@@ -1298,7 +1305,7 @@ override where an unlisted ticker should be looked up.">
           </div>
         )}
 
-        {tab === 'strategise' && strat === 'now' && result && (
+        {tab === 'strategies' && strat === 'now' && result && (
           <div className="hud-card" style={{ padding: '16px' }}>
             <div style={{ display: 'flex', alignItems: 'center', gap: '10px', marginBottom: '12px', flexWrap: 'wrap' }}>
               <div className="section-label">SIGNALS — {result.symbol} ({result.exchange})</div>
@@ -1411,8 +1418,10 @@ override where an unlisted ticker should be looked up.">
           </div>
         )}
 
-        {/* Derivatives context */}
-        {tab === 'engine' && latestDeriv && (
+        {/* Derivatives context and news are evidence about the instrument, so they sit under STRATEGIES
+            → WHY with the rest of the evidence (Section 240). They used to sit on the ENGINE tab, where
+            master had to go after pressing "Read news" on another tab to see the result. */}
+        {tab === 'strategies' && strat === 'why' && latestDeriv && (
           <div className="hud-card" style={{ padding: '16px' }}>
             <div style={{ display: 'flex', alignItems: 'center', gap: '10px', marginBottom: '10px' }}>
               <div className="section-label">DERIVATIVES — {derivs.symbol}</div>
@@ -1442,7 +1451,7 @@ override where an unlisted ticker should be looked up.">
         )}
 
         {/* News */}
-        {tab === 'engine' && news && (
+        {tab === 'strategies' && strat === 'why' && news && (
           <div className="hud-card" style={{ padding: '16px' }}>
             <div style={{ display: 'flex', alignItems: 'center', gap: '10px', marginBottom: '10px', flexWrap: 'wrap' }}>
               <div className="section-label">NEWS — {sym}</div>
@@ -1495,10 +1504,19 @@ override where an unlisted ticker should be looked up.">
           </div>
         )}
 
-        {/* Engine state. Says plainly whether any model has earned the right to advise. */}
-        {tab === 'engine' && <EngineSetup canConfig={canConfig} />}
+        {tab === 'strategies' && strat === 'why' && !news && (
+          <div style={{ fontSize: FS.denseLg, color: 'var(--muted)' }}>
+            Use “Read news” above to pull headlines for {sym}.
+          </div>
+        )}
 
-        {tab === 'engine' && (
+        {/* SETUP: the Zerodha connection, always shown here including when it is live (Section 240),
+            then the engine and whether any model has earned the right to advise. */}
+        {tab === 'setup' && <KiteConnectBanner currentUser={currentUser} always />}
+
+        {tab === 'setup' && <EngineSetup canConfig={canConfig} />}
+
+        {tab === 'setup' && (
           <div className="hud-card" style={{ padding: '16px' }}>
             <div className="section-label" style={{ marginBottom: '10px' }}>ENGINE</div>
             {engine && !engine.error ? (
@@ -1514,7 +1532,7 @@ override where an unlisted ticker should be looked up.">
                   lineHeight: 1.7 }}>
                   No horizon's model currently clears the acceptance gate, measured on live data.
                   Every directional reading in this page is therefore reported but not acted on —
-                  see the WHY tab for the recorded reason. The stop, drawdown, concentration and
+                  see STRATEGIES → WHY for the recorded reason. The stop, drawdown, concentration and
                   holding-period warnings do not depend on a model and are live.
                 </div>
                 {engine.note && (
@@ -1526,11 +1544,6 @@ override where an unlisted ticker should be looked up.">
             ) : (
               <div style={{ fontSize: FS.denseLg, color: engine?.error ? 'var(--red)' : 'var(--muted)' }}>
                 {engine?.error || 'Engine state not loaded.'}
-              </div>
-            )}
-            {!news && (
-              <div style={{ fontSize: FS.denseLg, color: 'var(--muted)', marginTop: '10px' }}>
-                Use “Read news” above to pull headlines for {sym}.
               </div>
             )}
           </div>

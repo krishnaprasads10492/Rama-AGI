@@ -154,5 +154,25 @@ texts = [x["counsel"] for x in (won, lost, mid, cr)] + [x["goalBasis"] for x in 
 check("no sentence it writes says buy, sell or order",
       not any(w in " ".join(texts).lower() for w in ("buy", "sell", "order")), " | ".join(texts)[:200])
 
+print("--- StockMind's Today card: one session, what is still open, and its scope (Section 240) ---")
+check("a closed day carries nothing open", won["open"] == {} and T.day_reading(big, "2026-12-16")["open"] == {})
+half = T.day_reading([fill("40", "BUY", 10, 1500.0, f"{D} 09:20:00", sym="R"), fill("41", "SELL", 4, 1510.0, f"{D} 11:00:00", sym="R"),
+                      fill("42", "SELL", 3, 900.0, f"{D} 12:00:00", sym="Q")], D)
+check("a part-closed long and an opening short are both carried as still open, signed",
+      half["open"] == {"R": 6, "Q": -3}, str(half["open"]))
+check("and only the closed part is realised", half["realised"] == 40.0, str(half))
+td = T.today([kite("43", "BUY", 10, 1500.0, f"{D} 09:20:00"), kite("44", "SELL", 10, 1530.0, f"{D} 14:00:00"),
+              kite("45", "BUY", 5, 1400.0, "2026-12-14 10:00:00"), {"junk": 1}], day=D, capital=500000)
+check("Today reads the named session only: an earlier day's fill is not in its figure",
+      td["ok"] and td["day"]["day"] == D and td["day"]["realised"] == 300.0 and td["day"]["open"] == {}
+      and td["fills"] == 2 and td["otherDays"] == 1 and td["refusedFills"] == 1, str(td)[:300])
+check("Today proposes no strategy and carries no record: linking waits for the trade store",
+      "proposals" not in td and "record" not in td)
+check("Today states its scope: one session, so a position opened earlier and closed today is not counted",
+      td["scope"] == T.SAME_DAY_ONLY and "earlier day" in td["scope"] and "not in this figure" in td["scope"])
+check("Today's capital reaches the goal's implied return", td["day"]["goalImpliesPctPerYear"] == 100.0)
+check("an empty session reads as no trades, not as a failure", T.today([], day=D)["day"]["status"] == "no-trades")
+check("the scope sentence says no buy, sell or order", not any(w in T.SAME_DAY_ONLY.lower() for w in ("buy", "sell", "order")))
+
 print(f"\n  {_pass} passed, {_fail} failed\n")
 sys.exit(1 if _fail else 0)

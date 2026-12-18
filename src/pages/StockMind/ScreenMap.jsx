@@ -256,7 +256,7 @@ setups with ten columns, and the WHY block beneath the selected row.">
 function BookMap() {
   return (
     <svg viewBox="0 0 640 265" role="img" style={{ width: '100%', height: 'auto' }}
-         aria-label="Layout map of the YOUR BOOK tab: actionable alerts first, then withheld readings,
+         aria-label="Layout map of the YOUR BOOK card under TRADES: actionable alerts first, then withheld readings,
 then the portfolio totals, then the open positions table, then the exit form.">
       <rect x="0" y="0" width="640" height="265" rx="4" fill={C.bg} stroke={C.line} />
 
