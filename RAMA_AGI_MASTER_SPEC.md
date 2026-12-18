@@ -1871,6 +1871,7 @@ authenticated **Master session**, not merely an open store.
 | 198 | Using other applications' capabilities: the security model, written before the first adapter | decided, nothing built | Section 168. Master: "integrate apps directly ... auto-check online for various upgrades ... secure and safe is top most non-negotiable." RESEARCHED: MCP is the standard, and it enforces no security at the protocol level; the named attack classes are tool poisoning, rug pulls, tool shadowing, confused deputy, token passthrough, session hijacking, SSRF via connectors and rogue server registration, with NSA guidance published. DECIDED: capability not code, approval PINNED by manifest digest so a rug pull disables itself, least privilege per adapter, no credential passthrough, outbound through the one client with a host allowlist, tool output is DATA and may never be executed or alter policy, and "auto-check" means auto-REPORT (I6). NEXT: master picks the first adapter; the model is the gate it must pass. |
 | 199 | The ten avatars as a capability taxonomy, and the gap it exposes | decided; it reorders the work | Section 169. Master: "Do the analysis of avatars and their capabilities in deep and make sure the capabilites of ASI are aligned." MAPPED all ten to real subsystems with honest status: Kurma, Narasimha, Vamana, Parashurama, Rama and Buddha are REAL; Varaha, Krishna and Kalki are PARTIAL; **Matsya is MISSING** - there is no copy of the record anywhere but one machine, and Varaha (restore), Kalki (reset to known-good) and Matsya all depend on it. Narasimha names what this project actually does best: finding rules that are true in form and false in effect. NEXT: build Matsya (ciphertext-only replication, Section 159.3 D7's shape) BEFORE anything in Section 168, because three functions depend on it. |
 | 200 | White-hat capability: one place that says what is exposed about this installation, with no outward reach | done | Section 170. Master: "start implementation. Item denied to build - consider whitehat capability to mitigate threats/blackhat situations." Taken as the defensive form of Section 167's protect mandate. BUILT: `lib/threatPosture.cjs` - pure, no HTTP client, no `net`, no `child_process`, writes nothing, so it cannot become a scanner by a later edit - consolidating nine signals that all existed and were never read together (unpatched or EOL Node, tripwire mismatch, credential in a remote URL, refused or expired token, unreadable vault, weak vault KDF, secrets in .env, critical/high advisories). A missing signal reports as `unknown`, never `clear`. REFUSED permanently: scanning, probing, exploitation, retaliation, auto-remediation. Wired into `start.cjs --diagnose` (Rama.bat option 4). `scripts/verifyThreatPosture.cjs` 67 checks 0 failures; 25 mutations all killed. Its own tests found two real defects: an all-unknown assessment rolled up to `clear` (fixed by adding the `unknown` rung), and no test pinned a finding severity so a downgrade of `credential-in-remote` survived (fixed by asserting the whole severity table). Real run reports `compromised` for the known-true tripwire state plus 3 honest unknowns - no false positives. NOT verified: `vault-unreadable` has no live coverage (no vault on this machine) and the `audit` signal is always `unknown` without the registry. See Section 170.5. NEXT: Matsya - ciphertext-only backup and replication (Section 169 gap) before any Section 168 adapter. |
+| 297 | What a strategy is (living, versioned, frozen at every measurement), a calmer StockMind in five workspaces, the Zerodha login fixed in-app, Rāma evolving with the Ollama models | PROPOSED; projection P-1 to P-6 approved ("continue") | SECTION 238. Strategy doctrine (238.2): evolves in versions never in place; three layers at three speeds (rules re-evolved on schedule, size and risk daily, the active strategy per regime); the asset protected first; derivatives as risk-defined structures with the option-chain limit stated. UI (238.3): Today, Chart, Strategies, Trades, Setup. Zerodha (238.4): the login is hidden under Models > Brokers and needs a pasted redirect URL; fix is a sandboxed in-app login that captures the request token itself. P4 (238.5): research, critic, builder and review roles under the 235.2 rule and 236.2 privacy line. NEXT: master's "continue" approves 238.2 to 238.6; then build in the order of 238.6, starting with the in-app Zerodha login. |
 | 296 | P3 part one: master's real fills against their strategies, realised result after charges, the day against the Rs 2,000 goal and loss limit | engine arithmetic done + verified on 3.14; Electron store, Kite read, route and panel NOT built yet | SECTION 237. Under D-a to D-d. BUILT: stateless stdlib `trade_attribution.py` - Kite fills normalised, priced by `costs.order_charges` at each fill's own date, linked by proposal only (one strong candidate within 3 sessions, otherwise ambiguous/weak/none for master), FIFO round trips long and short, per-strategy realised record, the seventh health vital, and the day's reading (goal met / loss limit / in progress / no trades, counsel that never adds risk, the return the goal implies on master's capital). VERIFIED: test_trade_attribution 36/0, 6 named mutations killed. NEXT: the encrypted `strategyTrades` domain, a read of Kite fills into it, an engine route over `assess`, master's link confirmation, and the day panel. |
 | 295 | D-e and D-g answered: personal data never reaches a cloud model; the installed app runs the engine suites and sends the results home | D-e recorded (enforcement built with P4, before any cloud call with trading data); D-g built + verified here, first real report awaited from master's machine | SECTION 236. D-e: trading, public and training data may go to the cloud model; identity, account identifiers, credentials and the machine's identity may not (236.2). D-g: the office machine stays install-free (I18); `run_all.py` runs every engine suite shape-only, `engineFeed.cjs` runs it on master's machine with the engine's own interpreter at most once a day after launch and ships the redacted report to `build-logs/field-reports/` through shipLog's transport, and `readFieldFeed.cjs` reads it here as a SessionStart hook (236.3). VERIFIED: test_run_all 12/0, verifyEngineFeed 28/0 (in npm run verify), end to end here 37 suites (21 pass, 16 not runnable for numpy/pandas) with no path leaked (236.4). NEXT: master launches Rāma normally on his machine; the first engine report closes the numpy-gated "NOT verified here" rows of 231, 232 and 233 or names what fails. Then P3. |
 | 294 | AI in the trading loop, and the health of a strategy: six measured vital signs, never one score, journalled and shown | done + verified on 3.14, Node and a vite build; nothing seen rendered | SECTION 235. Master: "health of strategy, upgrade/upliftment ... recording transactions ... understand all around aspect of AI/AGI/ASI entering the trading aspect". DESIGN: what models are good at (text, breadth, explaining, watching) and where they fail (uncalibrated numbers, search noise, herding, regime change, the algorithmic counterparty), and the rule that follows - the model proposes, the measurement decides, master acts (235.2); the loop stage by stage (235.3). BUILT: `strategy_health.py` (edge, accuracy, drawdown, activity, freshness, sample; sick/watch/unread/healthy; a proposal per status); `health-changed` in the journal on refresh; the book view carries health and the last 5 journal events; EvolvePanel shows them via evolveModel. VERIFIED: test_strategy_health 30/0, test_strategy_journal 42/0, verifyEvolve 103/0, 6 named mutations killed, strategy chain and neighbouring Node suites green, npm run build exit 0. NEXT: P3 (fills linked to strategies, realised P&L after charges, the goal and the loss limit) - D-a to D-d approved; then the journal's replace action in the UI. |
@@ -27620,3 +27621,87 @@ Master: "continue with next items". This is P3 (234.3) under the approved D-a to
 - **Six named mutations, all killed:** charges not dated; ambiguity guessed; the window ignored; an opening charge counted on the closing day; the loss limit silent; the short sign flipped. The file was restored byte-identical and the suite re-run green.
 
 **Not built yet:** the Electron half (the encrypted `strategyTrades` domain, reading Kite fills into it, the engine route, master's confirmation of a proposed link) and the panel showing the day against its goal. Until then, the arithmetic exists but master cannot see it.
+
+---
+
+## SECTION 238 — What a strategy is, a calmer StockMind, the Zerodha login, and Rāma evolving with models (PROPOSED)
+
+### 238.1 Master's direction (2026-12-15)
+
+"continue, but think deeply what does strategy mean in terms of trading, is it a dead/static one or should it be dynamic and ever evolving to maximise the profit or minimise the loss as needed to protect the master's asset; how about considering this for derivatives as well. I'm seeing stock mind and related things have more congested in UI. try to make it comfortable ... what about using the models to run RAMA for ever evolving using ollama available models in it ... didnot get to login to zerodha relad api's in the app ... Think deep and better and futuristic to keep things in UI unclustered and un congested."
+
+"continue" approves the projection plan P-1 to P-6, with "upheld by code" read as: the projection's direction and levels come from the strategy and indicator code.
+
+### 238.2 What a strategy is: a living hypothesis, frozen at every measurement
+
+A strategy is a claim that an edge exists, and markets change, so it cannot be static. But every number measured about it belongs to the exact rules that were measured. Both hold at once by evolving in **versions, never in place**:
+
+- **Its life.** A strategy is born (bred or written), measured (walk-forward, deflated), kept (watch), proven on newer bars (holding), and adapted. An adaptation is a descendant charged its lineage and admitted only on bars its parent never saw (233). It can weaken or turn sick (235.4), and it can be retired, which is master's act. The journal (234.5) holds the whole life.
+- **Three layers move at different speeds:**
+  1. **Rules and parameters**, re-evolved on newer bars. The evolution is scheduled, so master does not have to ask for it; adoption stays master's (I6).
+  2. **Size and risk**, recomputed daily: the stop from measured volatility, the quantity from the risk per trade and capital, and the daily loss limit (237).
+  3. **Which strategy is active.** For the current regime, the healthiest kept strategy is proposed. A switch is recorded as `replaced`, with its reason.
+- **What never moves:** the frozen rules behind a measured number. An edit is a new version with its own measurement, so "it evolved" and "it is honest" never conflict.
+- **Protecting the asset comes first (N6, kṣema before yoga).** Sizing by risk, the loss limit, and counsel to stand down when health is sick. No averaging down or doubling unless a rule measured it.
+
+**Derivatives:**
+- A derivatives strategy carries its instrument class. For master, options default to risk-defined structures (spreads).
+- Its reading includes the Greeks, implied volatility, days to expiry, the expiry-day displacement risk (N7), margin-based sizing and options STT (costs.py).
+- **The honest limit:** free historical option chains do not exist. An options backtest on the underlying with a Black-Scholes premium is an approximation, and it is labelled as one.
+
+### 238.3 A calmer StockMind: five workspaces, one purpose each
+
+Today the page carries tabs, panels and controls side by side. The proposal is one StockMind home with five workspaces:
+
+| Workspace | Holds |
+|---|---|
+| **Today** | the day against the goal and the loss limit; the active strategies' health; today's signals and alerts |
+| **Chart** | one chart, the projection, the selected strategy's levels; tools in a side drawer, closed by default |
+| **Strategies** | the book with health, journal and lineage; evolve |
+| **Trades** | fills, link confirmations, P&L after charges |
+| **Setup** | the Zerodha login, data, the engine |
+
+Design rules:
+- About five items in view at a time.
+- One primary action per card; details behind an expander.
+- Plain sentences before numbers.
+- The same spacing and type scale everywhere (verifyTypeScale).
+- A setup problem appears once, as a banner on Today that leads to Setup, instead of in every panel.
+
+### 238.4 The Zerodha login: why master could not reach it, and the fix
+
+**Found:**
+- The login lives under **Models → Brokers**, not in StockMind.
+- After logging in on Kite's own page, master must copy the address the browser was redirected to (which may show an error page) and paste it back into the app.
+- The redirect advice suggests an `http://127.0.0.1/` address, which master's https-only rule refuses.
+
+**Fix: an in-app login window.**
+- Rāma opens Kite's own login page in a sandboxed window: no preload, no Node, context isolation on, navigation limited to `kite.zerodha.com` and the registered redirect host.
+- Master types his credentials and TOTP into Kite's page; Rāma never sees them.
+- Rāma captures the `request_token` from the redirect before it loads. So any https redirect address master owns works, and nothing has to be running at it.
+- The login is offered from Setup and from a banner on Today whenever no session is live. Sessions end at 6 AM, so the banner returns each trading morning; Rāma notices, and master is not expected to remember.
+
+### 238.5 Rāma evolving with the Ollama models (P4)
+
+- **Roles,** filled through `modelRoles` (cloud through master's key, local where present):
+  - research: news and filings turned into events;
+  - critic: reads the journal, health and the day record, and writes proposals;
+  - builder: drafts code changes into the existing self-modify proposals;
+  - daily review.
+- **Guardrails:**
+  - the model proposes, the measurement decides (235.2);
+  - personal data never leaves (236.2);
+  - every change is a proposal master approves (I6);
+  - a model's text is never a number.
+- **Rāma's evolution, tracked:** a timeline on the Evolution page of proposals made, accepted and rejected, with the capability each one changed.
+
+### 238.6 Build order
+
+1. The in-app Zerodha login (238.4). It unblocks live data and master's fills.
+2. StockMind's five workspaces, Today and Setup first (238.3).
+3. The projection, P-1 to P-6.
+4. P3's second half: the trades store, link confirmation and the day panel, inside Trades and Today.
+5. P4: the model-backed review and evolution, and the evolution timeline (238.5).
+6. The derivatives strategy layer (238.2).
+
+A further "continue" approves 238.2 to 238.6 as written.
