@@ -33,7 +33,8 @@ import { fileURLToPath } from 'url';
 
 import {
   MAX_BARS_AHEAD, IQR_Z, projectionMode, quantileBars, projectionState, projectionInputs,
-  horizonChoices, horizonFor, bandBoxes,
+  horizonChoices, horizonFor, bandBoxes, floorBarsFor, maxBarsAheadFor,
+  FLOOR_SESSIONS_INTRADAY, FLOOR_SESSIONS_DAILY,
 } from '../src/pages/StockMind/chartProjection.js';
 import { interval as intervalDef, SESSION_MINUTES } from '../src/pages/StockMind/timeframes.js';
 
@@ -306,13 +307,34 @@ check('16. and the cone\'s own figure is honoured when it sends one',
   projectionState(makeCone({ bars: 5, maxBarsAhead: 25 }), null,
     { chartType: 'candles', interval: '30m' }).maxBarsAhead === 25);
 
-// THE DRIFT TEST. The Python cannot be imported on this machine (no numpy), so the constant is read
-// out of its source — the precedent `verifyTimeframes.mjs` set against `providers.py`.
-const py = read(path.join(ROOT, 'ai_backend', 'engine', 'projection.py'));
-const pyMax = (py.match(/^MAX_BARS_AHEAD\s*=\s*(\d+)/m) || [])[1];
-check('17. the engine declares MAX_BARS_AHEAD in a form this test can read', !!pyMax, pyMax);
-check('17. and the JS constant agrees with it', Number(pyMax) === MAX_BARS_AHEAD,
-  `python ${pyMax} vs js ${MAX_BARS_AHEAD}`);
+// THE DRIFT TEST. The rule lives in projection_path.py since Section 242 (stdlib, so it is read here
+// as source either way — the precedent `verifyTimeframes.mjs` set against `providers.py`).
+const pp = read(path.join(ROOT, 'ai_backend', 'engine', 'projection_path.py'));
+const pyConst = (name) => Number((pp.match(new RegExp(`^${name}\\s*=\\s*(\\d+)`, 'm')) || [])[1]);
+const pyMax = pyConst('BASE_MAX_BARS_AHEAD');
+check('17. the engine declares its base ceiling in a form this test can read', pyMax > 0, String(pyMax));
+check('17. and the JS constant agrees with it', pyMax === MAX_BARS_AHEAD, `python ${pyMax} vs js ${MAX_BARS_AHEAD}`);
+check('17. projection.py takes its ceiling from projection_path, so there is one number',
+  /^MAX_BARS_AHEAD = _pp\.BASE_MAX_BARS_AHEAD$/m.test(read(path.join(ROOT, 'ai_backend', 'engine', 'projection.py'))));
+check('17. the floors agree with the engine: one session intraday, five daily, on a 375-minute session',
+  pyConst('FLOOR_SESSIONS_INTRADAY') === FLOOR_SESSIONS_INTRADAY && pyConst('FLOOR_SESSIONS_DAILY') === FLOOR_SESSIONS_DAILY
+  && pyConst('SESSION_MINUTES') === SESSION_MINUTES);
+{
+  // The engine's own table, read from its source, and its rule applied to it: the renderer must reach
+  // the same floor and ceiling on every interval the chart offers.
+  const minutes = Object.fromEntries([...pp.matchAll(/"(\d+[mh])":\s*(\d+)/g)].map((m) => [m[1], Number(m[2])]));
+  const pyFloor = (iv) => (minutes[iv] ? Math.ceil(SESSION_MINUTES / minutes[iv]) : null);
+  const intraday = ['1m', '2m', '5m', '15m', '30m', '60m'];
+  check('17. P-1 on every intraday interval: the renderer\'s floor and ceiling are the engine\'s',
+    intraday.every((iv) => floorBarsFor(iv) === pyFloor(iv) && maxBarsAheadFor(iv) === Math.max(MAX_BARS_AHEAD, 2 * pyFloor(iv))),
+    intraday.map((iv) => `${iv}:${floorBarsFor(iv)}/${pyFloor(iv)}`).join(' '));
+  check('17. master\'s numbers: 75 on 5m, 25 on 15m, 7 on 1h, five sessions on 1d',
+    floorBarsFor('5m') === 75 && floorBarsFor('15m') === 25 && floorBarsFor('60m') === 7 && floorBarsFor('1d') === 5);
+  check('17. ceilings: 150 on 5m, 750 on 1m, 50 on 15m, 40 on 30m, 1h and 1d',
+    maxBarsAheadFor('5m') === 150 && maxBarsAheadFor('1m') === 750 && maxBarsAheadFor('15m') === 50
+    && ['30m', '60m', '1d', '1wk'].every((iv) => maxBarsAheadFor(iv) === 40));
+  check('17. an unknown interval has no floor and the base ceiling', floorBarsFor('7m') === null && maxBarsAheadFor('7m') === MAX_BARS_AHEAD);
+}
 
 const flatState = projectionState(cone, META_MISMATCH, { chartType: 'candles', interval: '30m' });
 const tiltedState = projectionState(makeCone({ bars: 5, tilted: true }), META_ENTITLED,
@@ -366,6 +388,33 @@ check('21. the model row is used only when the centre was tilted',
   byId.model?.used === false
   && projectionInputs(makeCone({ bars: 5, tilted: true }), META_ENTITLED)
     .find((r) => r.id === 'model').used === true);
+{
+  // P-2 / P-5 (Section 242): the flow reader is its own row, with three states.
+  const flowCone = { ...makeCone({ bars: 5, tilted: true }), direction: 'up',
+    centre: { kind: 'flow', tilted: true, direction: 'up', drivers: ['EMA 9/21 trend'], text: 'centre from the flow reader: EMA 9/21 trend lean up' } };
+  const noEdge = { ...makeCone({ bars: 5 }), centre: { kind: 'none', tilted: false, direction: 'flat', drivers: ['RSI 14 lean'],
+    text: 'no measured edge: no indicator combination cleared the holdout gate' } };
+  const fRow = (c) => projectionInputs(c, META_MISMATCH).find((r) => r.id === 'flow');
+  check('21. a cleared flow is "used", and the model row is not', fRow(flowCone).used === true && /^used — centre from the flow reader/.test(fRow(flowCone).text)
+    && projectionInputs(flowCone, META_MISMATCH).find((r) => r.id === 'model').used === false);
+  check('21. a flow that did not clear is "read, not used", with its reason', fRow(noEdge).used === false
+    && /^read, not used — no measured edge/.test(fRow(noEdge).text), fRow(noEdge).text);
+  check('21. an older reply with no flow reading says "absent"', /^absent/.test(fRow(cone).text));
+  const fs1 = projectionState(flowCone, META_MISMATCH, { chartType: 'candles', interval: '30m' });
+  const fs0 = projectionState(noEdge, META_MISMATCH, { chartType: 'candles', interval: '30m' });
+  check('21. P-5: the state names the source on one line', fs1.centreKind === 'flow' && fs1.direction === 'up'
+    && fs1.sourceLabel === 'Centre: flow reader (EMA 9/21 trend), leaning up · cleared the holdout · width: measured volatility', fs1.sourceLabel);
+  check('21. and a flat centre says no measured edge', fs0.centreKind === 'none' && fs0.direction === 'flat'
+    && fs0.sourceLabel === 'Centre: flat, no measured edge · width: measured volatility' && /no measured edge/.test(fs0.text));
+  check('21. a centre that claims a source but did not tilt reads as flat',
+    projectionState({ ...noEdge, centre: { ...noEdge.centre, kind: 'flow' } }, null, { interval: '30m' }).centreKind === 'none');
+  check('21. an engine raise to the session is said', /raised to 76 bars to reach the next session's close/.test(
+    projectionState({ ...cone, raisedToSession: true, floorBars: 76 }, null, { interval: '5m' }).text));
+  check('21. the clock note and the session closes travel with the state', (() => {
+    const s = projectionState({ ...cone, clock: { kind: 'exchange-session', note: 'NSE session' }, sessionEnds: ['2026-12-16 09:55:00'] }, null, { interval: '5m' });
+    return s.clockNote === 'NSE session' && s.sessionEnds.length === 1;
+  })());
+}
 check('22. no row anywhere is worded "neutral"', [
   ...ledger, ...projectionInputs(makeCone({ bars: 5, tilted: true }), META_ENTITLED),
   ...projectionInputs(null, null), ...projectionInputs({}, {}),
@@ -393,11 +442,16 @@ check('22. an absent volatility reading says so rather than claiming a width', (
 // ── 23-25. The horizon presets ───────────────────────────────────────────────
 console.log('\n  23-25 the horizons on offer, bounded by the engine\'s ceiling');
 const h30 = horizonChoices('30m');
-check('23. 30m offers four presets', h30.length === 4, String(h30.length));
-check('23. none of them exceeds the engine\'s ceiling',
-  h30.every((h) => h.bars > 0 && h.bars <= MAX_BARS_AHEAD));
+check('23. 30m offers three presets from the floor: one session, two, and the ceiling',
+  h30.map((h) => h.bars).join() === '13,26,40', h30.map((h) => h.bars).join());
+check('23. none of them is under the floor or over the engine\'s ceiling',
+  h30.every((h) => h.bars >= floorBarsFor('30m') && h.bars <= maxBarsAheadFor('30m')));
 check('23. the last one IS the ceiling and is marked atCap',
-  h30[h30.length - 1].bars === MAX_BARS_AHEAD && h30[h30.length - 1].atCap === true);
+  h30[h30.length - 1].bars === maxBarsAheadFor('30m') && h30[h30.length - 1].atCap === true);
+check('23. the first IS the floor, marked, and its title says so',
+  h30[0].atFloor === true && /one whole session: the least a projection covers/.test(h30[0].title), h30[0].title);
+check('23. on 5m the floor and twice it are the presets, the second being the ceiling',
+  horizonChoices('5m').map((h) => h.bars).join() === '75,150');
 check('23. and only the last one is', h30.filter((h) => h.atCap).length === 1);
 check('23. the cap\'s title says the engine will not project further',
   /ceiling/i.test(h30[h30.length - 1].title));
@@ -405,15 +459,15 @@ check('23. the presets ascend', h30.every((h, i) => i === 0 || h30[i - 1].bars <
 check('24. an intraday preset is labelled in minutes or hours',
   h30.every((h) => /minutes|hours/.test(h.span)),
   h30.map((h) => h.span).join(','));
-check('24. 5 bars of 30m reads as 2.5 hours', h30[0].span === '2.5 hours', h30[0].span);
-check('24. 5 bars of 1m reads in minutes', horizonChoices('1m')[0].span === '5 minutes',
-  horizonChoices('1m')[0].span);
+check('24. 13 bars of 30m reads as 6.5 hours', h30[0].span === '6.5 hours', h30[0].span);
+check('24. one session of 5m reads in hours', horizonChoices('5m')[0].span === '6.3 hours',
+  horizonChoices('5m')[0].span);
 const h1d = horizonChoices('1d');
 check('24. daily and coarser are labelled in trading SESSIONS, not calendar days',
   h1d.every((h) => /session/.test(h.span)), h1d.map((h) => h.span).join(','));
 check('24. 5 daily bars are 5 sessions', h1d[0].span === '5 trading sessions', h1d[0].span);
-check('24. 5 weekly bars are 25 sessions, because a week is five sessions',
-  horizonChoices('1wk')[0].span === '25 trading sessions', horizonChoices('1wk')[0].span);
+check('24. one weekly bar is 5 sessions, because a week is five sessions',
+  horizonChoices('1wk')[0].span === '5 trading sessions', horizonChoices('1wk')[0].span);
 check('24. the session figure comes from timeframes.js rather than a second table',
   intervalDef('1d').span === SESSION_MINUTES);
 check('24. every preset carries a label naming its bar count',
@@ -541,37 +595,41 @@ console.log('\n  horizonFor — an arbitrary period, converted and capped');
 {
   // 15m bars: 90 minutes is exactly 6. REDBY: floor instead of ceil, or read iv.span wrongly.
   const h90 = horizonFor({ minutes: 90 }, '15m');
-  check('90 minutes on a 15m chart is 6 bars', h90.ok === true && h90.bars === 6,
+  check('90 minutes on a 15m chart is 6 bars asked', h90.ok === true && h90.requestedBars === 6,
     JSON.stringify(h90));
+  // P-1 (Section 242). REDBY: drop the floor and the 6 bars are drawn as asked.
+  check('and 6 bars is raised to the 25-bar session floor, which is said', h90.bars === 25 && h90.raisedToSession === true
+    && h90.floorBars === 25 && /less than one whole session/.test(h90.why), JSON.stringify(h90));
 
   // ROUNDING UP IS THE DECISION: 100 minutes does not fit in 6 bars, so it takes 7 and covers the
   // period asked for rather than stopping short. REDBY: switch ceil to floor and this reads 6.
   const h100 = horizonFor({ minutes: 100 }, '15m');
   check('100 minutes rounds UP to 7 bars rather than stopping short at 6',
-    h100.ok === true && h100.bars === 7, JSON.stringify(h100));
+    h100.ok === true && h100.requestedBars === 7, JSON.stringify(h100));
 
   // Hours are wall-clock. REDBY: drop the x60.
   const h2h = horizonFor({ hours: 2 }, '15m');
-  check('2 hours on a 15m chart is 8 bars', h2h.ok === true && h2h.bars === 8, JSON.stringify(h2h));
+  check('2 hours on a 15m chart is 8 bars asked', h2h.ok === true && h2h.requestedBars === 8, JSON.stringify(h2h));
 
   // Sessions are the only honest unit for daily bars — a calendar day is not a bar. On 1d, one
   // session is one bar. REDBY: convert sessions as wall-clock minutes (1 session would become 0).
   const h5s = horizonFor({ sessions: 5 }, '1d');
-  check('5 sessions on a 1d chart is 5 bars', h5s.ok === true && h5s.bars === 5, JSON.stringify(h5s));
+  check('5 sessions on a 1d chart is 5 bars, exactly the daily floor', h5s.ok === true && h5s.bars === 5
+    && h5s.raisedToSession === false, JSON.stringify(h5s));
 
   // A bar count still works, so the presets keep their meaning. REDBY: ignore the `bars` unit.
-  const h20 = horizonFor({ bars: 20 }, '15m');
-  check('an explicit bar count is honoured unchanged', h20.ok === true && h20.bars === 20,
-    JSON.stringify(h20));
+  const h20 = horizonFor({ bars: 30 }, '15m');
+  check('an explicit bar count inside the range is honoured unchanged', h20.ok === true && h20.bars === 30
+    && h20.raisedToSession === false, JSON.stringify(h20));
 
   // THE CAP IS REPORTED, NOT HIDDEN, and the pre-clamp request survives for the sentence that names
   // both numbers. REDBY: clamp without setting `capped`, or without keeping `requestedBars`.
   const hBig = horizonFor({ bars: 500 }, '15m');
   check('500 bars is capped to the engine ceiling with the request preserved',
-    hBig.ok === true && hBig.bars === MAX_BARS_AHEAD && hBig.capped === true
+    hBig.ok === true && hBig.bars === maxBarsAheadFor('15m') && hBig.capped === true
     && hBig.requestedBars === 500, JSON.stringify(hBig));
   check('and the capped reason names both the request and the ceiling',
-    hBig.why.includes('500') && hBig.why.includes(String(MAX_BARS_AHEAD)), hBig.why);
+    hBig.why.includes('500') && hBig.why.includes(String(maxBarsAheadFor('15m'))), hBig.why);
 
   // An uncapped horizon must NOT claim it was capped. REDBY: set capped unconditionally.
   check('an in-range horizon is not marked capped', h20.capped === false, JSON.stringify(h20));
@@ -600,8 +658,9 @@ console.log('\n  horizonFor — an arbitrary period, converted and capped');
   // defence against a future conversion that could produce zero. REDBY: switch ceil to floor, and
   // this collapses to 0 bars.
   const tiny = horizonFor({ minutes: 0.0001 }, '1d');
-  check('a period shorter than one bar still covers it with exactly 1 bar',
-    tiny.ok === true && tiny.bars === 1, JSON.stringify(tiny));
+  check('a period shorter than one bar still covers it with exactly 1 bar asked',
+    tiny.ok === true && tiny.requestedBars === 1, JSON.stringify(tiny));
+  check('which the daily floor raises to 5', tiny.bars === 5 && tiny.raisedToSession === true);
 
   // The presets still exist — this is additive, and removing a capability is not allowed.
   check('horizonChoices still offers its presets alongside', horizonChoices('15m').length >= 1,

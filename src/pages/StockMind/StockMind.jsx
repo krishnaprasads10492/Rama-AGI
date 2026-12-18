@@ -1104,11 +1104,12 @@ override where an unlisted ticker should be looked up.">
             </div>
             <div style={{ fontSize: FS.denseLg, color: 'var(--text-dim, var(--muted))',
               lineHeight: 1.75, maxWidth: '80ch' }}>
-              This draws the range {sym}&rsquo;s own volatility calls ordinary over the horizon —
-              <strong> not a forecast of direction</strong>. When no model has cleared the acceptance
-              gate the centre line stays flat and grey, meaning &ldquo;last price extended&rdquo;
-              rather than &ldquo;we expect no change&rdquo;. Switch it on and open the CHART tab: it
-              renders on the same chart rather than a second copy of one.
+              This draws the range {sym}&rsquo;s own volatility calls ordinary, at least to the close
+              of the next whole session. Its centre moves only when something measured earned it: a
+              model that cleared the acceptance gate, or an indicator combination that cleared the
+              holdout for this instrument&rsquo;s near flow (Section 242). Otherwise it stays flat and
+              grey, meaning <strong>no measured edge</strong>, not &ldquo;we expect no change&rdquo;.
+              Switch it on and open CHART: it renders on the same chart rather than a second copy.
             </div>
             {cone?.error && (
               <div style={{ fontSize: FS.denseLg, color: 'var(--amber)' }}>
@@ -1124,7 +1125,9 @@ override where an unlisted ticker should be looked up.">
               <>
                 <div style={{ display: 'flex', gap: '18px', flexWrap: 'wrap' }}>
                   <Stat label="CENTRE" info="coneTilted"
-                        value={cone.tilted ? 'MODEL-TILTED' : 'FLAT'}
+                        value={!cone.tilted ? 'FLAT: NO MEASURED EDGE'
+                          : cone.centre?.kind === 'flow' ? `FLOW: ${String(cone.direction || '').toUpperCase()}`
+                            : 'MODEL-TILTED'}
                         color={cone.tilted ? 'var(--accent)' : 'var(--muted)'} />
                   {/* THIS STAT HAS ALWAYS READ '—'. It asked the cone for a horizon key the cone
                       does not have: the horizon is a SIBLING of the cone on the reply, and this page

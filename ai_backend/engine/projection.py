@@ -8,10 +8,13 @@ A CONE, NEVER A PATH. A single predicted price line implies Rāma knows the path
 the path even with a good model, and no model here has cleared the gate — a line would be the
 chart-shaped version of the failure Section 76 exists to prevent.
 
-THE WIDTH OF THE CONE IS MEASURED. THE TILT OF ITS CENTRE IS THE MODEL'S. That split is the whole
+THE WIDTH OF THE CONE IS MEASURED. THE TILT OF ITS CENTRE IS EARNED. That split is the whole
 design. Width comes from realised volatility over stored bars, which is a fact. The centre stays
-flat unless a model is entitled to tilt it, and a gate-refused model tilts it by nothing at all
-while the payload says so.
+flat unless something measured is entitled to tilt it, and a gate-refused source tilts it by
+nothing at all while the payload says so. Since Section 242 (master's P-2) two sources may earn
+it: a model that cleared the acceptance gate, or the flow reader's indicator combination when it
+cleared the holdout gate — over the bars it was measured on, and no further. How far the cone
+reaches, and where its bars sit on the exchange clock, is projection_path.py's (P-1).
 
 THE RISK RULER is the part worth more than the cone. Once ordinary volatility is known:
   - a stop inside one bar's normal range will be hit by noise rather than by being wrong
@@ -28,6 +31,7 @@ import numpy as np
 import pandas as pd
 
 from . import store
+from . import projection_path as _pp
 
 logger = logging.getLogger("stockmind.projection")
 
@@ -36,8 +40,15 @@ logger = logging.getLogger("stockmind.projection")
 DEFAULT_LOOKBACK = 120
 MIN_LOOKBACK = 30
 
-# sqrt(h) growth means a 200-bar cone says only "anything can happen" — true and useless.
-MAX_BARS_AHEAD = 40
+# sqrt(h) growth means a 200-bar cone says only "anything can happen" — true and useless. That holds
+# for daily bars, so they keep this ceiling. Intraday the ceiling is two sessions of bars, because the
+# projection must reach the close of the next whole session (Section 242, P-1); the rule and its numbers
+# live in projection_path.py, stdlib and tested.
+MAX_BARS_AHEAD = _pp.BASE_MAX_BARS_AHEAD
+
+# The flow reader (Section 223.13) is judged on this many of the newest stored bars: enough to split a
+# search window from a holdout on any interval, few enough that a chart request stays quick.
+FLOW_LOOKBACK_BARS = 1500
 
 # A stop closer than this many one-bar sigmas is inside ordinary noise.
 STOP_NOISE_SIGMAS = 1.0
@@ -153,22 +164,31 @@ def _forward_times(dates: pd.Series, n: int, interval: str) -> list[str]:
 
 
 def project(symbol: str, exchange: str = "NSE", interval: str = "1d",
-            bars_ahead: int = 5, probability: Optional[float] = None,
-            entitled: bool = False, lookback: int = DEFAULT_LOOKBACK) -> dict:
+            bars_ahead: Optional[int] = None, probability: Optional[float] = None,
+            entitled: bool = False, lookback: int = DEFAULT_LOOKBACK,
+            flow_reading: Optional[dict] = None) -> dict:
     """
     The forward cone.
 
-    `probability` tilts the centre ONLY when `entitled` is True. A gate-refused model tilts it by
-    nothing, and `tilted: false` plus `tiltReason` say so — the cone still draws, correctly, from
-    measured volatility alone.
+    WHAT MAY MOVE THE CENTRE, in order (Section 242): a model that cleared the acceptance gate
+    (`probability` with `entitled`); otherwise the flow reader's lean, ONLY when its indicator
+    combination cleared the holdout gate (P-2); otherwise nothing, and the centre is flat with "no
+    measured edge". `centre` carries which it was and the sentence that says so (P-5). The WIDTH is
+    measured volatility whatever moved the centre.
+
+    HOW FAR: at least to the close of the next whole session (P-1), on the exchange's own clock where
+    it is known. `bars_ahead` below that is raised and above the ceiling is clamped, and both are said.
     """
-    n = max(1, min(int(bars_ahead or 1), MAX_BARS_AHEAD))
     vol = volatility(symbol, exchange, interval, lookback)
+    hz = _pp.horizon(bars_ahead, interval, vol.get("asOf") if vol["ok"] else None, exchange)
+    n = hz["bars"]
     out = {"symbol": vol["symbol"], "interval": interval, "barsAhead": n,
-           "capped": int(bars_ahead or 0) > MAX_BARS_AHEAD,
-           "maxBarsAhead": MAX_BARS_AHEAD,
+           "requestedBars": hz["requested"], "floorBars": hz["floor"],
+           "raisedToSession": hz["raisedToSession"], "capped": hz["capped"],
+           "maxBarsAhead": hz["ceiling"],
            "volatility": vol, "points": [], "anchor": None,
            "tilted": False, "tiltReason": None, "probability": probability,
+           "centre": None, "direction": "flat", "sessionEnds": [], "clock": None,
            "bands": list(BANDS), "ok": False, "reason": None,
            "generatedAt": _now()}
     if not vol["ok"]:
@@ -177,7 +197,15 @@ def project(symbol: str, exchange: str = "NSE", interval: str = "1d",
 
     df = store.load(symbol, exchange, interval)
     d = df.dropna(subset=["close"])
-    times = _forward_times(d["date"], n, interval)
+    clock = _pp.forward_times(str(d["date"].iloc[-1]), n, interval, exchange)
+    if clock:
+        times = clock["times"]
+        out["sessionEnds"] = clock["sessionEnds"]
+        out["clock"] = {"kind": clock["clock"], "note": clock["note"]}
+    else:
+        times = _forward_times(d["date"], n, interval)
+        out["clock"] = {"kind": "bar-spacing",
+                        "note": "placed at the observed spacing of recent bars; no exchange session is modelled for this series"}
     if not times:
         out["reason"] = "could not place the projection in time from the stored bar spacing"
         return out
@@ -186,35 +214,15 @@ def project(symbol: str, exchange: str = "NSE", interval: str = "1d",
     sigma = vol["sigmaPct"] / 100.0
     out["anchor"] = {"time": str(d["date"].iloc[-1]), "price": round(last, 4)}
 
-    # THE TILT. Only an entitled model moves the centre, and even then it moves it by the model's
-    # own edge over 50/50 scaled by one horizon-sigma — not by an invented target.
-    drift_total = 0.0
-    if probability is not None and entitled:
-        try:
-            edge = (float(probability) - 0.5) * 2.0     # -1 .. +1
-            drift_total = edge * sigma * math.sqrt(n)
-            out["tilted"] = True
-            out["tiltReason"] = (f"centre tilted by the model's edge over even money "
-                                 f"({edge:+.3f}) scaled by one horizon-sigma")
-        except (TypeError, ValueError):
-            drift_total = 0.0
-    elif probability is not None:
-        out["tiltReason"] = ("centre left FLAT — this horizon's model has not cleared the gate, "
-                             "so its direction is not allowed to move the projection. The width "
-                             "below is measured volatility and is unaffected by that.")
-    else:
-        out["tiltReason"] = "centre flat — no model probability supplied"
-
-    for i, t in enumerate(times, start=1):
-        s = sigma * math.sqrt(i)
-        drift = drift_total * (i / n)
-        mid = last * math.exp(drift)
-        pt = {"time": t, "bar": i, "mid": round(mid, 4),
-              "sigmaPct": round(s * 100, 4)}
-        for band in BANDS:
-            pt[f"upper{int(band)}"] = round(mid * math.exp(band * s), 4)
-            pt[f"lower{int(band)}"] = round(mid * math.exp(-band * s), 4)
-        out["points"].append(pt)
+    centre = _pp.model_centre(probability, entitled, sigma, n) or _pp.flow_centre(flow_reading, sigma, n)
+    out["centre"] = centre
+    out["tilted"] = bool(centre["tilted"])
+    out["direction"] = centre["direction"]
+    out["tiltReason"] = centre["text"]
+    if probability is not None and not entitled:
+        out["modelNote"] = ("this horizon's model has not cleared the gate, so its direction is not "
+                            "allowed to move the projection")
+    out["points"] = _pp.path_points(last, sigma, times, centre, BANDS)
 
     final = out["points"][-1]
     out["summary"] = {
@@ -252,7 +260,7 @@ def assess_levels(symbol: str, exchange: str = "NSE", interval: str = "1d",
         out["reason"] = vol["reason"]
         return out
 
-    n = max(1, min(int(bars_ahead or 1), MAX_BARS_AHEAD))
+    n = max(1, min(int(bars_ahead or 1), _pp.max_bars_ahead(interval)))
     ref = float(entry) if entry else vol["lastClose"]
     sigma_bar = vol["sigmaPct"] / 100.0 * ref
     sigma_h = sigma_bar * math.sqrt(n)
@@ -353,7 +361,9 @@ def forecast(symbol: str, exchange: str = "NSE", horizon: str = "swing",
                 "horizons": list(_h.HORIZONS)}
 
     use_interval = str(interval or h.interval).strip() or h.interval
-    use_bars = int(bars or h.bars)
+    # No bar count asked for means the floor: the close of the next whole session (Section 242, P-1).
+    # The horizon's own bar count used to be the default, which on 5m bars was twenty-five minutes.
+    use_bars = int(bars) if bars else None
     fitted = use_interval == h.interval
 
     ent = model_entitlement(h.name)
@@ -374,25 +384,52 @@ def forecast(symbol: str, exchange: str = "NSE", horizon: str = "swing",
             },
         }
 
+    # P-2: with no entitled model, the flow reader is asked. Its lean moves the centre only when its
+    # combination cleared the holdout gate; `project` and projection_path decide that, not this call.
+    flow_reading = None if ent.get("entitled") else _flow_reading(symbol, exchange, use_interval)
+
     cone = project(symbol, exchange, use_interval, use_bars, probability,
-                   bool(ent.get("entitled")), lookback)
-    ruler = assess_levels(symbol, exchange, use_interval, stop, target, use_bars, entry, lookback)
+                   bool(ent.get("entitled")), lookback, flow_reading)
+    cone_bars = cone.get("barsAhead") or use_bars
+    ruler = assess_levels(symbol, exchange, use_interval, stop, target, cone_bars, entry, lookback)
+    kind = (cone.get("centre") or {}).get("kind")
 
     return {
         "symbol": str(symbol or "").upper(), "exchange": exchange,
         # The horizon as asked, plus what was ACTUALLY measured. Reporting only the horizon would
         # describe 1d bars while the numbers came from 30m ones.
         "horizon": {**h.describe(), "measuredInterval": use_interval,
-                    "measuredBars": use_bars, "fittedOnThisInterval": fitted},
+                    "measuredBars": cone_bars, "fittedOnThisInterval": fitted},
         "entitlement": ent,
+        "flow": flow_reading,
         "cone": cone, "risk": ruler,
         "caveat": (
-            "The WIDTH of this cone is measured from this instrument's own volatility and is a "
-            "fact. Its centre is flat because no model has cleared the gate for this horizon, so "
-            "no direction is being claimed."
-            if not ent.get("entitled") else
             "The width of this cone is measured volatility. Its centre is tilted by a model that "
             "cleared the gate, which is evidence but not certainty."
+            if kind == "model" else
+            "The width of this cone is measured volatility. Its centre follows the flow reader's "
+            "current lean, from an indicator combination that cleared the holdout gate, over the bars "
+            "that lean was measured on. That is evidence, not certainty."
+            if kind == "flow" else
+            "The WIDTH of this cone is measured from this instrument's own volatility and is a "
+            "fact. Its centre is flat because nothing measured has earned the right to move it: no "
+            "model has cleared the gate and no indicator combination cleared the holdout."
         ),
         "generatedAt": _now(),
     }
+
+
+def _flow_reading(symbol: str, exchange: str, interval: str) -> dict:
+    """The flow reader on the newest stored bars, or a failed reading that says why. Never raises."""
+    try:
+        from . import flow as _flow
+        df = store.load(symbol, exchange, interval)
+        if df is None or "close" not in df.columns:
+            return {"ok": False, "note": f"no stored {interval} bars"}
+        d = df.dropna(subset=["close"]).tail(FLOW_LOOKBACK_BARS)
+        cols = [c for c in ("open", "high", "low", "close", "volume") if c in d.columns]
+        bars = [{c: float(r[c]) for c in cols} for r in d[cols].to_dict("records")]
+        return _flow.read(bars)
+    except Exception as e:                                  # pragma: no cover - environment dependent
+        logger.warning(f"flow reading failed for {symbol} {interval}: {e}")
+        return {"ok": False, "note": f"the flow reader failed: {type(e).__name__}: {e}"}

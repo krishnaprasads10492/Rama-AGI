@@ -98,6 +98,7 @@
     "verify:journal": "cd ai_backend && python -m tests.test_strategy_journal",
     "verify:health": "cd ai_backend && python -m tests.test_strategy_health",
     "verify:trades": "cd ai_backend && python -m tests.test_trade_attribution",
+    "verify:projection-path": "cd ai_backend && python -m tests.test_projection_path",
     "verify:run-all": "cd ai_backend && python -m tests.test_run_all",
     "verify:kite-login": "node scripts/verifyKiteLoginWindow.cjs",
     "verify:engine-feed": "node scripts/verifyEngineFeed.cjs",

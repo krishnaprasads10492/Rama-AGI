@@ -32,18 +32,48 @@ import { toChartTime, timeTypesMatch } from './chartTime.js';
 import { interval as intervalDef, SESSION_MINUTES } from './timeframes.js';
 
 /**
- * The engine's own ceiling, duplicated here deliberately and pinned by a drift test.
- * `ai_backend/engine/projection.py` clamps to this and sets `capped`; the control must not offer a
- * horizon the engine will silently shorten. `verifyChartProjection.mjs` parses the Python and fails
- * on disagreement, the same precedent `verifyTimeframes.mjs` set against `providers.py`.
+ * The engine's base ceiling, duplicated here deliberately and pinned by a drift test.
+ * `ai_backend/engine/projection_path.py` (BASE_MAX_BARS_AHEAD) keeps it for daily and coarser bars;
+ * intraday the ceiling is two sessions (`maxBarsAheadFor`). The control must not offer a horizon the
+ * engine will silently shorten. `verifyChartProjection.mjs` parses the Python and fails on
+ * disagreement, the same precedent `verifyTimeframes.mjs` set against `providers.py`.
  */
 export const MAX_BARS_AHEAD = 40;
+
+/**
+ * P-1 (Section 242): the projection covers at least the whole next session on intraday bars, and five
+ * sessions on daily ones. Pinned to projection_path.py's FLOOR_SESSIONS_* by the same drift test.
+ */
+export const FLOOR_SESSIONS_INTRADAY = 1;
+export const FLOOR_SESSIONS_DAILY = 5;
 
 /** The standard-normal quartile: Φ⁻¹(0.75). The body is ±this many sigma, the wicks ±2. */
 export const IQR_Z = 0.6744897501960817;
 
 const finite = (v) => typeof v === 'number' && Number.isFinite(v);
 const text = (v) => (typeof v === 'string' && v.trim() ? v.trim() : '');
+
+/**
+ * The fewest bars a projection covers on this interval (P-1): one whole session of intraday bars,
+ * five sessions of daily ones. 75 on 5m, 25 on 15m, 7 on 1h, 5 on 1d. Null for an unknown interval.
+ * The engine raises a mid-session anchor further, to the close of the NEXT whole session, and says so.
+ */
+export function floorBarsFor(intervalId) {
+  const iv = intervalDef(text(intervalId));
+  if (!iv || !finite(Number(iv.span)) || Number(iv.span) <= 0) return null;
+  const sessions = iv.intraday ? FLOOR_SESSIONS_INTRADAY : FLOOR_SESSIONS_DAILY;
+  return Math.max(1, Math.ceil((sessions * SESSION_MINUTES) / iv.span));
+}
+
+/** The engine's ceiling on this interval: two sessions intraday, the base 40 otherwise. */
+export function maxBarsAheadFor(intervalId) {
+  const iv = intervalDef(text(intervalId));
+  const floor = floorBarsFor(intervalId);
+  if (!iv || floor === null) return MAX_BARS_AHEAD;
+  return Math.max(MAX_BARS_AHEAD, iv.intraday ? 2 * floor : floor);
+}
+
+const floorPhrase = (iv) => (iv && iv.intraday ? 'one whole session' : `${FLOOR_SESSIONS_DAILY} sessions`);
 
 /**
  * What a projection may be drawn AS on this chart type, and why.
@@ -218,7 +248,26 @@ export function projectionState(cone, meta, opts) {
 
   const tilted = c.tilted === true;
   const maxBarsAhead = finite(Number(c.maxBarsAhead)) && Number(c.maxBarsAhead) > 0
-    ? Number(c.maxBarsAhead) : MAX_BARS_AHEAD;
+    ? Number(c.maxBarsAhead) : maxBarsAheadFor(interval);
+  // WHAT MOVED THE CENTRE (Section 242, P-5): a gate-cleared model, the flow reader's combination
+  // when it cleared the holdout, or nothing. An older reply with no `centre` reads from `tilted`.
+  const centre = (c.centre && typeof c.centre === 'object') ? c.centre : null;
+  const centreKind = centre && (centre.kind === 'model' || centre.kind === 'flow' || centre.kind === 'none')
+    ? (centre.kind !== 'none' && !tilted ? 'none' : centre.kind)
+    : (tilted ? 'model' : 'none');
+  const direction = centreKind !== 'none' && (c.direction === 'up' || c.direction === 'down') ? c.direction : 'flat';
+  const drivers = Array.isArray(centre?.drivers) ? centre.drivers.map(text).filter(Boolean) : [];
+  const centreText = text(centre?.text) || text(c.tiltReason)
+    || (centreKind === 'none' ? 'no measured edge, so the centre is the last price extended' : 'centre tilted by an entitled model');
+  const sourceLabel = centreKind === 'flow'
+    ? `Centre: flow reader${drivers.length ? ` (${drivers.join(', ')})` : ''}, leaning ${direction} · cleared the holdout · width: measured volatility`
+    : centreKind === 'model'
+      ? `Centre: a model that cleared the gate, leaning ${direction} · width: measured volatility`
+      : 'Centre: flat, no measured edge · width: measured volatility';
+  const floorBars = finite(Number(c.floorBars)) && Number(c.floorBars) > 0 ? Number(c.floorBars) : floorBarsFor(interval);
+  const raisedToSession = c.raisedToSession === true;
+  const clockNote = text(c.clock?.note) || null;
+  const sessionEnds = Array.isArray(c.sessionEnds) ? c.sessionEnds.filter((t) => typeof t === 'string' || finite(t)) : [];
   const barsAhead = finite(Number(c.barsAhead)) ? Number(c.barsAhead)
     : (Array.isArray(c.points) ? c.points.length : null);
   // What master ASKED for, which is the number a clamp has to be able to name. `requestedBars` is on
@@ -237,17 +286,27 @@ export function projectionState(cone, meta, opts) {
   if (finite(barsAhead)) parts.push(`${barsAhead} of ${maxBarsAhead} bars ahead`);
   parts.push(measuredInterval ? `measured on ${measuredInterval} bars`
     : 'the reply did not name the interval it measured');
-  parts.push(tilted ? 'centre tilted by an entitled model' : 'centre flat');
+  parts.push(centreKind === 'flow' ? `centre from the flow reader, leaning ${direction}`
+    : centreKind === 'model' ? 'centre tilted by an entitled model' : 'centre flat: no measured edge');
   if (!intervalMatches) {
     parts.push(`the chart is showing ${chartInterval}, so this cone describes other bars`);
   }
   if (c.capped === true) parts.push(`clamped to the engine's ${maxBarsAhead}-bar ceiling`);
+  if (raisedToSession) parts.push(`raised to ${floorBars ?? 'the floor of'} bars to reach the next session's close`);
 
   return {
     classLabel: 'reflex',
     cite: 'reflex:projection',
     modal: tilted,
     tilted,
+    centreKind,
+    centreText,
+    direction,
+    sourceLabel,
+    floorBars,
+    raisedToSession,
+    clockNote,
+    sessionEnds,
     tiltReason: text(c.tiltReason) || null,
     entitled,
     entitlementReason: entitlementSentence(entitlement),
@@ -321,15 +380,33 @@ export function projectionInputs(cone, meta) {
       : 'absent — volatility could not be measured, so no width was derived.',
   });
 
+  // Which source moved the centre (Section 242). An older reply with no `centre` reads from `tilted`.
+  const centre = (c.centre && typeof c.centre === 'object') ? c.centre : null;
+  const modelUsed = centre ? (centre.kind === 'model' && tilted) : tilted;
+  const flowUsed = !!centre && centre.kind === 'flow' && tilted;
+  const sentence = (s) => text(s).replace(/[.]+$/, '');
   rows.push({
     id: 'model',
     label: 'model',
-    used: tilted,
-    text: tilted
-      ? `used — ${text(c.tiltReason) || 'an entitled model moved the centre off flat'}.`
+    used: modelUsed,
+    text: modelUsed
+      ? `used — ${sentence(c.tiltReason) || 'an entitled model moved the centre off flat'}.`
       : `absent — ${entitlement?.entitled === true
         ? 'no probability was supplied, so nothing moved the centre'
         : 'no model is entitled on this horizon, so none moved the centre'}.`,
+  });
+
+  // THE FLOW READER (P-2). "read, not used" is its own state: the combination was measured and did not
+  // clear the holdout, which is a finding about this instrument, not an absence of reading.
+  rows.push({
+    id: 'flow',
+    label: 'indicator flow',
+    used: flowUsed,
+    text: flowUsed
+      ? `used — ${sentence(centre.text) || 'a combination that cleared the holdout moved the centre'}.`
+      : centre && centre.kind === 'none' && text(centre.text)
+        ? `read, not used — ${sentence(centre.text)}.`
+        : 'absent — the reply carried no flow reading.',
   });
 
   for (const [id, label] of [['news', 'news'], ['macro', 'macro'], ['derivatives', 'derivatives']]) {
@@ -464,7 +541,10 @@ export function bandBoxes(cone, boxSize, opts) {
  * interval it cannot measure. A zero or negative horizon is not clamped up to 1, because "project
  * nothing" and "project one bar" are different requests and only one of them was made.
  *
- * THE CAP IS REPORTED, NEVER HIDDEN. Over 40 bars the result carries `capped: true`, the pre-clamp
+ * THE FLOOR IS REPORTED TOO (Section 242, P-1): under one whole session (five on daily bars) the result
+ * is raised to it and carries `raisedToSession: true` with the request kept.
+ *
+ * THE CAP IS REPORTED, NEVER HIDDEN. Over the interval's ceiling the result carries `capped: true`, the pre-clamp
  * `requestedBars`, and a `why` that names both numbers and the period actually covered — the same
  * contract `projectionState` already honours, so the existing cap sentence in `PriceChart.jsx` keeps
  * working without change.
@@ -516,8 +596,13 @@ export function horizonFor(want, intervalId) {
     return refuse(`that period is shorter than one ${iv.label} bar.`);
   }
 
-  const bars = Math.min(requestedBars, MAX_BARS_AHEAD);
-  const capped = requestedBars > MAX_BARS_AHEAD;
+  // P-1 (Section 242): a period shorter than the floor is RAISED to it, and one past the ceiling is
+  // CLAMPED. Both keep `requestedBars`, so the conversion stays visible and the sentence names both.
+  const floor = floorBarsFor(intervalId);
+  const ceiling = maxBarsAheadFor(intervalId);
+  const bars = Math.min(Math.max(requestedBars, floor), ceiling);
+  const capped = requestedBars > ceiling;
+  const raisedToSession = requestedBars < floor;
   const span = spanLabel(bars, iv);
 
   return {
@@ -525,33 +610,45 @@ export function horizonFor(want, intervalId) {
     bars,
     requestedBars,
     capped,
+    raisedToSession,
+    floorBars: floor,
+    maxBarsAhead: ceiling,
     span,
     label: `${bars} bars`,
     why: capped
-      ? `${requestedBars} ${iv.label} bars is past the engine's ${MAX_BARS_AHEAD}-bar ceiling, so the `
+      ? `${requestedBars} ${iv.label} bars is past the engine's ${ceiling}-bar ceiling, so the `
         + `projection covers ${bars} bars — about ${span} — and stops there.`
-      : `${bars} ${iv.label} bar${bars === 1 ? '' : 's'} ahead — about ${span}.`,
+      : raisedToSession
+        ? `${requestedBars} ${iv.label} bar${requestedBars === 1 ? '' : 's'} is less than ${floorPhrase(iv)}, `
+          + `the least a projection covers, so it covers ${bars} bars — about ${span}.`
+        : `${bars} ${iv.label} bar${bars === 1 ? '' : 's'} ahead — about ${span}.`,
   };
 }
 
 export function horizonChoices(intervalId) {
   const iv = intervalDef(text(intervalId));
   if (!iv || !finite(Number(iv.span)) || Number(iv.span) <= 0) return [];
-  const counts = [5, 10, 20, MAX_BARS_AHEAD]
-    .filter((n) => finite(n) && n > 0 && n <= MAX_BARS_AHEAD)
+  // From the floor (P-1) up: one session (or five), twice that, and the engine's ceiling.
+  const floor = floorBarsFor(intervalId);
+  const ceiling = maxBarsAheadFor(intervalId);
+  const counts = [floor, 2 * floor, ceiling]
+    .filter((n) => finite(n) && n > 0 && n <= ceiling)
     .filter((n, i, a) => a.indexOf(n) === i)
     .sort((a, b) => a - b);
   return counts.map((bars, i) => {
     const span = spanLabel(bars, iv);
     const atCap = i === counts.length - 1;
+    const atFloor = bars === floor;
     return {
       bars,
       label: `${bars} bars`,
       span,
       title: `${bars} ${iv.label} bars ahead — about ${span}`
-        + (atCap ? `. ${MAX_BARS_AHEAD} bars is the engine's ceiling; it will not project further.`
+        + (atFloor ? `, ${floorPhrase(iv)}: the least a projection covers` : '')
+        + (atCap ? `. ${ceiling} bars is the engine's ceiling; it will not project further.`
           : '.'),
       atCap,
+      atFloor,
     };
   });
 }

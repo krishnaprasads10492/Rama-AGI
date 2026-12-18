@@ -2697,8 +2697,10 @@ export default function PriceChart({
           <span title={projState.entitlementReason}>
             {projState.entitled ? 'model entitled' : 'no entitled model'} — {projState.entitlementReason}
           </span>
-          <span style={{ color: projState.tilted ? 'var(--accent)' : 'var(--muted)' }}>
-            {projState.tilted ? 'centre tilted' : 'centre flat'}
+          {/* WHAT MOVED THE CENTRE, named (Section 242, P-5): the flow reader, a gate-cleared model, or
+              nothing measured. The full sentence, with the trials and the Sharpe, is its title. */}
+          <span style={{ color: projState.tilted ? 'var(--accent)' : 'var(--muted)' }} title={projState.centreText}>
+            {projState.sourceLabel}
           </span>
           <span style={{ color: projState.intervalMatches ? 'var(--muted)' : 'var(--amber)' }}>
             measured on {projState.measuredInterval || 'an interval the reply did not name'}
@@ -2725,8 +2727,12 @@ export default function PriceChart({
             ? `You asked for ${projState.requestedBars} bars ahead. The engine's ceiling is `
               + `${cone.maxBarsAhead || projState.maxBarsAhead}, so this cone is `
               + `${projState.barsAhead ?? cone.maxBarsAhead} bars and not ${projState.requestedBars}.`
-            : `${cone.maxBarsAhead || projState.maxBarsAhead} bars is the engine's ceiling for a `
-              + 'projection; it will not be asked for more.'}
+            : projState.raisedToSession
+              ? `The projection covers ${projState.barsAhead ?? projState.floorBars} bars, to the close of the next `
+                + 'whole session: that is the least it covers.'
+              : `${cone.maxBarsAhead || projState.maxBarsAhead} bars is the engine's ceiling for a `
+                + 'projection; it will not be asked for more.'}
+          {projState.clockNote ? ` Times: ${projState.clockNote}.` : ''}
         </div>
       )}
 

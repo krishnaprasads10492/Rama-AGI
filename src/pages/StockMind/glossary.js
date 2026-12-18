@@ -347,17 +347,20 @@ export const TERMS = {
   },
   projection: {
     term: 'Projection cone', group: 'chart',
-    short: 'The range this instrument\'s own volatility calls ordinary over the horizon.',
-    long: 'Not a forecast of direction. It draws where price would sit if it moved by a typical amount '
-      + 'for this instrument. When no model has cleared the acceptance gate the centre line is flat '
-      + 'and drawn grey — meaning "last price extended", not "we expect no change".',
+    short: 'The range this instrument\'s own volatility calls ordinary, at least to the close of the next session.',
+    long: 'Its width is measured volatility and is a fact. Its centre moves only when something measured '
+      + 'earned it: a model that cleared the acceptance gate, or an indicator combination that cleared '
+      + 'the holdout for this instrument\'s near flow, and then only over the bars that lean was measured '
+      + 'on. Otherwise the centre is flat and grey, which means "no measured edge, last price extended", '
+      + 'not "we expect no change". The chart names which it was.',
     seeAlso: ['coneTilted', 'acceptanceGate', 'projectedCandle', 'projectionHorizon'],
   },
   coneTilted: {
     term: 'Tilted cone', group: 'chart',
-    short: 'A cone whose centre a validated model was allowed to move off flat.',
-    long: 'A tilted centre gets the accent colour because a model that cleared the gate moved it. A '
-      + 'flat centre stays grey and dotted. The visual weight tracks the evidence on purpose.',
+    short: 'A cone whose centre something measured was allowed to move off flat.',
+    long: 'A tilted centre gets the accent colour because a model that cleared the gate, or an indicator '
+      + 'combination that cleared the holdout, moved it. A flat centre stays grey and dotted. The '
+      + 'visual weight tracks the evidence on purpose.',
     seeAlso: ['projection', 'acceptanceGate'],
   },
   projectedCandle: {
@@ -374,7 +377,8 @@ export const TERMS = {
   },
   projectionHorizon: {
     term: 'Projection horizon', group: 'chart',
-    short: 'How many bars ahead the cone reaches. Forty is the engine\'s ceiling.',
+    short: 'How many bars ahead the cone reaches: at least to the next session\'s close, at most two '
+      + 'sessions intraday or forty daily bars.',
     long: 'Measured in bars rather than days, because the width grows with the square root of the '
       + 'number of bars and that is what the engine actually computes. Each preset shows what it is '
       + 'in time for the interval on screen. Asking beyond the ceiling is not refused silently: the '

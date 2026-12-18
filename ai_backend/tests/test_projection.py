@@ -153,10 +153,10 @@ check("a very bullish but UNGATED probability does not tilt the centre",
 check("and every centre point equals the anchor price",
       all(near(p["mid"], flat["anchor"]["price"], 0.01) for p in flat["points"]),
       str([p["mid"] for p in flat["points"][:3]]))
-check("the reason says the model has not cleared the gate",
-      "not cleared the gate" in (flat["tiltReason"] or ""), str(flat["tiltReason"]))
-check("AND that the width is unaffected by that",
-      "width" in (flat["tiltReason"] or ""), str(flat["tiltReason"]))
+check("the model note says the model has not cleared the gate (Section 242)",
+      "not cleared the gate" in (flat.get("modelNote") or ""), str(flat.get("modelNote")))
+check("AND the centre says no measured edge moved it",
+      (flat["tiltReason"] or "").startswith("no measured edge") and flat["centre"]["kind"] == "none", str(flat["tiltReason"]))
 check("the width still measures correctly with no tilt",
       near(flat["points"][4]["sigmaPct"], flat["volatility"]["sigmaPct"] * math.sqrt(5), 0.02),
       str(flat["points"][4]["sigmaPct"]))
@@ -179,9 +179,41 @@ check("the tilt never exceeds one horizon-sigma",
       abs(tilted["points"][4]["mid"] - tilted["anchor"]["price"])
       <= tilted["anchor"]["price"] * tilted["points"][4]["sigmaPct"] / 100 * 1.001,
       str(tilted["points"][4]["mid"]))
-check("with no probability at all the centre is flat and says why",
-      P.project("KNOWNVOL", bars_ahead=3)["tilted"] is False
-      and "no model probability" in P.project("KNOWNVOL", bars_ahead=3)["tiltReason"])
+check("with no probability and no flow reading the centre is flat and says why",
+      P.project("KNOWNVOL", bars_ahead=5)["tilted"] is False
+      and "no measured edge" in P.project("KNOWNVOL", bars_ahead=5)["tiltReason"])
+
+
+print("\n--- P-2: a CLEARED flow combination moves the centre, over its own horizon (Section 242) ---")
+
+def flow_reading(passed, lean=0.6, sharpe=0.3, direction="up"):
+    return {"ok": True, "direction": direction, "strength": "moderate", "lean": lean, "horizonBars": 5,
+            "confidence": "high", "trialsCharged": 12, "drivers": [{"label": "EMA 9/21 trend"}],
+            "verdict": {"passed": passed, "deflated": 0.8, "perBarSharpe": sharpe}}
+
+fl = P.project("KNOWNVOL", bars_ahead=10, flow_reading=flow_reading(True))
+check("a cleared flow tilts the centre, and says it was the flow", fl["tilted"] is True and fl["centre"]["kind"] == "flow"
+      and fl["direction"] == "up" and "flow reader" in fl["tiltReason"], str(fl["centre"]))
+check("over the five bars it measured, then held", fl["points"][4]["mid"] == fl["points"][9]["mid"]
+      and fl["points"][4]["mid"] > fl["anchor"]["price"])
+fn = P.project("KNOWNVOL", bars_ahead=10, flow_reading=flow_reading(False))
+check("a flow that did NOT clear leaves it flat, saying no measured edge", fn["tilted"] is False
+      and fn["tiltReason"].startswith("no measured edge") and all(near(p["mid"], fn["anchor"]["price"]) for p in fn["points"]))
+fm = P.project("KNOWNVOL", bars_ahead=10, probability=0.2, entitled=True, flow_reading=flow_reading(True))
+check("an entitled model outranks the flow", fm["centre"]["kind"] == "model" and fm["direction"] == "down")
+
+
+print("\n--- P-1: the horizon reaches the next session's close (Section 242) ---")
+
+rh = P.project("HOURLY", interval="60m", bars_ahead=3)
+check("three hourly bars are raised to the session floor, and that is said", rh["raisedToSession"] is True
+      and rh["barsAhead"] == rh["floorBars"] >= 7, f"{rh['barsAhead']} / {rh['floorBars']}")
+check("the hourly bars sit inside 09:15-15:30 IST on weekdays",
+      all(_dt.datetime.strptime(p["time"], "%Y-%m-%d %H:%M:%S").weekday() < 5
+          and "03:45:00" <= p["time"][11:] <= "09:45:00" for p in rh["points"]), str([p["time"] for p in rh["points"]]))
+check("the projection ends on a session close, which is named", rh["sessionEnds"] and rh["points"][-1]["time"] == rh["sessionEnds"][-1]
+      and rh["clock"]["kind"] == "exchange-session")
+check("a daily cone keeps the plain clock", P.project("KNOWNVOL", bars_ahead=5)["clock"]["kind"] == "weekdays")
 
 
 print("\n--- forward timestamps come from the bars, not a calendar guess ---")
@@ -269,19 +301,19 @@ print("\n--- forecast(): what the chart asks for ---")
 
 f = P.forecast("KNOWNVOL", horizon="swing", probability=0.8, stop=ref - 5, target=ref + 40)
 check("it resolves the horizon", f["horizon"]["name"] == "swing", str(f["horizon"]))
-check("it uses the horizon's own interval and bar count",
+check("it uses the horizon's own interval, and the five-session floor (P-1)",
       f["cone"]["interval"] == "1d" and f["cone"]["barsAhead"] == 5, str(f["cone"]["barsAhead"]))
 check("it reads entitlement from the training record",
       f["entitlement"]["entitled"] is False, str(f["entitlement"]))
-check("SO THE CONE IS NOT TILTED, without the caller having to know",
-      f["cone"]["tilted"] is False)
+flow_passed = bool(((f.get("flow") or {}).get("verdict") or {}).get("passed"))
+check("SO THE MODEL DOES NOT TILT IT; only a cleared flow reading may (Section 242)",
+      f["cone"]["centre"]["kind"] != "model" and f["cone"]["tilted"] is flow_passed, str(f["cone"]["centre"]))
+check("the flow reading travels with the reply", isinstance(f.get("flow"), dict))
 check("the cone still built correctly", f["cone"]["ok"] is True)
 check("the risk ruler is included", f["risk"]["ok"] is True)
 check("a caveat travels with it", bool(f["caveat"]))
-check("the caveat says the WIDTH is a fact",
-      "is a fact" in f["caveat"], f["caveat"])
-check("and that no direction is being claimed",
-      "no direction is being claimed" in f["caveat"], f["caveat"])
+check("the caveat says what moved the centre, or that nothing measured did",
+      ("flow reader" in f["caveat"]) if flow_passed else ("is a fact" in f["caveat"] and "nothing measured" in f["caveat"]), f["caveat"])
 check("an unknown horizon refuses and lists the real ones",
       P.forecast("KNOWNVOL", horizon="weekly")["ok"] is False
       and "swing" in P.forecast("KNOWNVOL", horizon="weekly")["horizons"])
@@ -289,7 +321,8 @@ check("an unknown horizon refuses and lists the real ones",
 fi = P.forecast("HOURLY", horizon="intraday")
 check("the intraday horizon projects on 60m bars",
       fi["cone"]["interval"] == "60m", str(fi["cone"]["interval"]))
-check("with the horizon's own bar count", fi["cone"]["barsAhead"] == 3,
+check("to the close of the next whole session, not the horizon's three bars",
+      fi["cone"]["barsAhead"] >= 7 and fi["cone"]["points"][-1]["time"] == fi["cone"]["sessionEnds"][-1],
       str(fi["cone"]["barsAhead"]))
 
 

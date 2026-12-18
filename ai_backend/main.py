@@ -1847,7 +1847,9 @@ def forecast_symbol(symbol: str, exchange: str = "NSE", horizon: str = "swing",
 
     A CONE, NEVER A PATH: a single predicted line would imply Rāma knows the path. The cone's
     **width** is this instrument's own measured volatility scaled by √h — a fact. Its **centre**
-    is flat unless that horizon's model cleared the gate, and `cone.tilted` says which.
+    is flat unless that horizon's model cleared the gate or the flow reader's indicator combination
+    cleared the holdout (Section 242), and `cone.centre` says which and why. With no `bars`, the cone
+    reaches the close of the next whole session.
 
     `risk` is the ruler: whether master's stop sits inside one bar of ordinary noise (so it will
     be hit by movement rather than by being wrong), and whether his target sits inside one

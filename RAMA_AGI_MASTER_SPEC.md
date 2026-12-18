@@ -1871,6 +1871,7 @@ authenticated **Master session**, not merely an open store.
 | 198 | Using other applications' capabilities: the security model, written before the first adapter | decided, nothing built | Section 168. Master: "integrate apps directly ... auto-check online for various upgrades ... secure and safe is top most non-negotiable." RESEARCHED: MCP is the standard, and it enforces no security at the protocol level; the named attack classes are tool poisoning, rug pulls, tool shadowing, confused deputy, token passthrough, session hijacking, SSRF via connectors and rogue server registration, with NSA guidance published. DECIDED: capability not code, approval PINNED by manifest digest so a rug pull disables itself, least privilege per adapter, no credential passthrough, outbound through the one client with a host allowlist, tool output is DATA and may never be executed or alter policy, and "auto-check" means auto-REPORT (I6). NEXT: master picks the first adapter; the model is the gate it must pass. |
 | 199 | The ten avatars as a capability taxonomy, and the gap it exposes | decided; it reorders the work | Section 169. Master: "Do the analysis of avatars and their capabilities in deep and make sure the capabilites of ASI are aligned." MAPPED all ten to real subsystems with honest status: Kurma, Narasimha, Vamana, Parashurama, Rama and Buddha are REAL; Varaha, Krishna and Kalki are PARTIAL; **Matsya is MISSING** - there is no copy of the record anywhere but one machine, and Varaha (restore), Kalki (reset to known-good) and Matsya all depend on it. Narasimha names what this project actually does best: finding rules that are true in form and false in effect. NEXT: build Matsya (ciphertext-only replication, Section 159.3 D7's shape) BEFORE anything in Section 168, because three functions depend on it. |
 | 200 | White-hat capability: one place that says what is exposed about this installation, with no outward reach | done | Section 170. Master: "start implementation. Item denied to build - consider whitehat capability to mitigate threats/blackhat situations." Taken as the defensive form of Section 167's protect mandate. BUILT: `lib/threatPosture.cjs` - pure, no HTTP client, no `net`, no `child_process`, writes nothing, so it cannot become a scanner by a later edit - consolidating nine signals that all existed and were never read together (unpatched or EOL Node, tripwire mismatch, credential in a remote URL, refused or expired token, unreadable vault, weak vault KDF, secrets in .env, critical/high advisories). A missing signal reports as `unknown`, never `clear`. REFUSED permanently: scanning, probing, exploitation, retaliation, auto-remediation. Wired into `start.cjs --diagnose` (Rama.bat option 4). `scripts/verifyThreatPosture.cjs` 67 checks 0 failures; 25 mutations all killed. Its own tests found two real defects: an all-unknown assessment rolled up to `clear` (fixed by adding the `unknown` rung), and no test pinned a finding severity so a downgrade of `credential-in-remote` survived (fixed by asserting the whole severity table). Real run reports `compromised` for the known-true tripwire state plus 3 honest unknowns - no false positives. NOT verified: `vault-unreadable` has no live coverage (no vault on this machine) and the `audit` signal is always `unknown` without the registry. See Section 170.5. NEXT: Matsya - ciphertext-only backup and replication (Section 169 gap) before any Section 168 adapter. |
+| 301 | Step 3 of 238.6, first half: the projection reaches the next session's close on the exchange clock, and its centre follows the flow reader when (only when) its indicator combination cleared the holdout | built + verified (engine module stdlib-tested; projection.py source-pinned; chart model run) | SECTION 242. BUILT: `projection_path.py` (P-1 floor 75/25/7/5 reaching the next whole session's close, ceiling two sessions intraday and 40 daily; NSE/BSE 09:15-15:30 IST weekday clock with session closes named; P-2 centre: gated model, else a cleared flow lean moving L x S x sigma x sqrt(k) over its measured k bars then held, capped at 1 sigma, else flat "no measured edge"; P-5 source sentence); `projection.py` and `forecast()` wired to it, with the flow reading returned; the chart's floor, ceiling and presets mirrored, the source named under the chart, an indicator-flow ledger row, the PROJECTION stat and glossary reworded. VERIFIED: test_projection_path 63/0 (new), verifyChartProjection 192/0 (18 new rows, drift test on projection_path.py), 20 of 20 mutations caught, test_projection.py updated (runs on master's machine), chart, tools, today, glossary, type-scale and invariant suites and the vite build green. NOT HERE: projection.py run (pandas); holidays. NEXT: the drawing, P-3, P-4, P-5's canvas label, P-6. |
 | 300 | Step 2 of 238.6, finished: CHART's tools in a drawer beside the content, closed by default; the instrument, live price and Generate Signals stay in one bar | built + verified (model run, page read as source); not rendered here | SECTION 241. BUILT: the instrument bar (instrument, exchange, LIVE, NOT SAVED, TOOLS, Generate Signals, and one line giving the greyed reason or the money in effect) replacing the 14-control request form on CHART, STRATEGIES and the board; `toolsModel.js` and the TOOLS drawer (money, data for this chart, news, advanced; beside the content so the chart narrows rather than being covered; at most 360px or 45%); the datasets panel, the candle note and a failed request stay on the page. VERIFIED: verifyChartTools 41/0 (new, in the chain), 14 of 14 mutations caught, verifyToday re-anchored 81/0, the dataset, glossary, Kite, chart, tabs, type-scale and reachability suites unchanged and green, the vite build green. NEXT: step 3, the projection P-1 to P-6. |
 | 299 | Step 2 of 238.6: StockMind in five workspaces (TODAY, CHART, STRATEGIES, TRADES, SETUP), and TODAY reading the day against the ₹2,000 goal from Kite's own fills | built + verified (models run, page read as source); not rendered here; a real day needs master's Kite session | SECTION 240. BUILT: `workspacesModel.js` (five workspaces plus BOARD and HELP kept apart, StockMind opens on TODAY, the instrument form only on CHART, STRATEGIES and the board, every old panel re-homed, derivatives and news under STRATEGIES → WHY); `TodayPanel.jsx` + `todayModel.js` (the setup line, the day net after charges against the goal and loss limit with the engine's counsel, the actionable alerts, the kept strategies sick first); `trade_attribution.today()` + `POST /trades/day` + `market:trades-day` (one session by construction, ten Kite fields forwarded, at most 1,000, stores nothing); the Zerodha line on TODAY (when needed) and SETUP (always), with LOG IN TO KITE or OPEN BROKERS. VERIFIED: verifyToday 81/0, verifyTradesDay 21/0, verifyKiteBanner 20/0 (all new, in the chain), test_trade_attribution 45/0, 38 of 38 mutations caught, verifyKiteAccount and verifyEngineSetupUi re-pinned and green, invariants and the vite build green. test_trades_day_route SKIPs here (no FastAPI, I18) and reports through the engine feed. NEXT: CHART's tools into a side drawer, then step 3, the projection P-1 to P-6. |
 | 298 | Step 1 of 238.6: log in to Zerodha inside Rāma - Kite's own page in a sandboxed window, the redirect captured, no pasting | built + verified against fakes; a real Kite login is master's machine only | SECTION 239. BUILT: `kiteLoginWindow.cjs` (sandboxed, isolated, no preload, own in-memory session, Kite-only https navigation, pop-ups denied, the redirect stopped before it loads and handed back once); `kiteSession:login-start` with `inApp: true` sharing one state-checked, single-use `complete()` with the paste path; LOG IN TO KITE as the primary button and USE MY BROWSER as the fallback; the redirect advice made https. VERIFIED: verifyKiteLoginWindow 16/0 (new, in the chain), verifyKite 293/0, broker, IPC-policy, reachability, principal-binding, invariants and the vite build green. NEXT: step 2 - StockMind's Today and Setup workspaces, with the login and a "Connect Zerodha" banner on them. |
@@ -27888,3 +27889,78 @@ Every definition the form carried (its ten InfoTips) is still offered, on the si
 ### 241.4 Next
 
 Step 3 of 238.6: the projection, P-1 to P-6.
+
+---
+
+## SECTION 242 — Step 3 of 238.6, first half: how far the projection reaches, its clock, and what moves its centre (P-1, P-2, P-5)
+
+### 242.1 Master's approval
+
+"continue" after Section 241. P-1 to P-6 were approved in 238.1. This section builds P-1, P-2 and the data behind P-5. The drawing (P-3, P-4, the on-canvas label of P-5, and P-6) is the second half.
+
+### 242.2 What was wrong
+
+Three defects sat behind "worst presentation of projection":
+1. **The horizon was five bars.** On 5m bars that is 25 minutes, not "a min of next session". The ceiling was a flat 40 bars, which cannot hold one session of 5m bars (75).
+2. **The clock ran through the night.** Intraday projected bars were placed at the observed bar spacing with no session, so 75 bars ahead of 15:00 IST ran to 21:15 IST.
+3. **The centre was flat even when something had been measured.** Only a gate-cleared model could tilt it, and none has cleared. The flow reader (Section 223.13) was built for exactly this but never wired to the projection.
+
+### 242.3 Built
+
+**`ai_backend/engine/projection_path.py`** (new, stdlib only, so every branch is tested on this machine):
+- **P-1, the floor.** One whole session of intraday bars, five sessions of daily bars: 75 on 5m, 25 on 15m, 7 on 1h, 5 on 1d (and 375 on 1m, 13 on 30m, one bar on weekly and monthly).
+  - On the exchange clock the floor reaches the close of the **next whole session**. Anchored on the session's last bar it is exactly one session. Anchored at 11:30 IST on 5m it is the rest of today (47 bars) and all of tomorrow (75), so 122 bars.
+  - The ceiling is two sessions intraday (150 on 5m, 750 on 1m, 50 on 15m) and stays 40 on daily bars.
+  - A request below the floor is raised and one above the ceiling is clamped. Both keep the request and say so.
+- **The clock.** On NSE and BSE, intraday bars start at 09:15 IST every bar-span minutes, the last starting before 15:30 IST, on weekdays. The session closes inside the projection are named (`sessionEnds`). Daily bars skip weekends. Exchange holidays are not modelled, and the reply says so. Any other exchange or interval is handed back to the observed bar spacing, and the reply says that instead.
+- **P-2, the centre.** In order:
+  1. a model that cleared the acceptance gate (unchanged meaning);
+  2. the flow reader, **only when its indicator combination cleared the holdout gate**;
+  3. nothing: the centre is flat and says "no measured edge".
+- **How far the flow moves it.** The flow reader judges positions held for k bars (k = 5, its tested horizon). Its holdout per-bar Sharpe S is the mean over the standard deviation of those k-bar returns. So the expected k-bar move of a full position is S times the k-bar sigma, and a lean L is a fraction of a position. The centre moves L × S × σ_bar × √k in log price over the first k bars and **holds after**: beyond the measured horizon no direction was measured, so none is drawn. |L × S| is capped at 1, so the centre never leaves its own 1σ band.
+- **P-5's data.** Each centre carries its kind, its direction, its drivers, the trials charged, and one sentence naming all of it.
+
+**`projection.py`** uses it for the horizon, the clock, the centre and the points. `forecast()` asks the flow reader (on the newest 1,500 stored bars, about 0.14 s in stdlib) whenever no model is entitled, and returns the reading beside the cone. With no bar count asked for, the cone now reaches the session floor. The horizon's own count used to be the default. The risk ruler measures over the same bars the cone drew.
+
+**The chart** (`chartProjection.js`, `PriceChart.jsx`, `StockMind.jsx`, `glossary.js`):
+- `floorBarsFor` and `maxBarsAheadFor` mirror the engine. The presets start at the floor: one session, twice it, and the ceiling (13, 26 and 40 on 30m; 75 and 150 on 5m).
+- A typed period below the floor is raised and says so.
+- The projection line names its source: "Centre: flow reader (EMA 9/21 trend), leaning up · cleared the holdout · width: measured volatility", or "Centre: flat, no measured edge". The full sentence is its tooltip.
+- The input ledger gains an **indicator flow** row with three states: used; "read, not used" with the reason; or absent.
+- The raise to the session and the clock note are said under the chart.
+- PROJECTION's CENTRE stat reads FLOW: UP or DOWN, MODEL-TILTED, or FLAT: NO MEASURED EDGE. The page and glossary texts say what may move the centre.
+
+### 242.4 Verified, and what is not
+
+- `test_projection_path` **63/0** (new; `npm run verify:projection-path`, and picked up by `run_all` and the engine feed). It covers:
+  - the floors and ceilings on every interval;
+  - the floor reaching the next session's close from the last bar, after the close and mid-session;
+  - raise and clamp, each said;
+  - the NSE clock: the next bar, the next open, Friday to Monday, Saturday, before the open, off the grid, hourly bars, an ISO stamp, and every bar inside a weekday session;
+  - daily weekdays, and US and weekly series handed back;
+  - the flow centre's size, direction, horizon, hold, 1σ cap and sentence; flat for no reading, not cleared, a non-positive Sharpe and no lean; the model outranking it; no trade words;
+  - the path holding after the measured bars, with bands of σ√i;
+  - a real `flow.read` reply feeding it;
+  - eight source pins showing `projection.py` uses all of it.
+- `verifyChartProjection` **192/0** (18 new rows):
+  - the drift test now reads `projection_path.py`: the base ceiling, both floors, the session length, and the engine's own minutes table against the renderer's floor and ceiling on every intraday interval;
+  - master's numbers; the flow row's three states; the source label; a claimed source that did not tilt reads as flat; the raise and the clock note in the state; the new presets;
+  - the period conversions now assert the request and the raise.
+- `test_projection.py` (needs pandas, so it is not runnable here) was updated to the new behaviour:
+  - the model note;
+  - a cleared and an uncleared flow, and the model outranking the flow;
+  - an hourly request raised to the session and placed on the NSE clock, ending on a named close;
+  - the forecast's flow reading and caveat.
+  It runs on master's machine and reports through the engine feed (Section 236).
+- **Mutation tests: 20 of 20 caught**, 13 in the engine module and 7 in the renderer. They include: the daily floor dropped to one session, the clock running through the night, weekends not skipped, a flow that did not clear tilting the centre, the tilt uncapped, the lean stretched over every drawn bar, the centre not held, a mid-session anchor stopping at today's close, a US series given the Indian session, an unentitled model tilting, the renderer's floor drifting from the engine's, and a flat centre not said to lack an edge.
+- Unchanged and green: verifyChartTools 41, verifyToday 81, verifyGlossary 48, verifyTypeScale 54, verifyChartEmptyState 96, verifyChartSessions 109, verifyChartTime 201, verifyChartDrawings 232, verifyMarketClock 134, verifyDatasetsUi 135, verifyReachability 34, verifyTimeframes 123, verifyClaimGate 129, verifyCommentCensus 121, and verifyInvariants all pass.
+- Python `run_all`: 23 pass, 17 not runnable here, none fail. `npm run build` exited 0 (bundle graph 21/0), and `build/` was removed.
+
+**NOT verified here:**
+- `projection.py` itself has not run here (pandas). Its wiring is pinned by source; `test_projection.py` is the proof and arrives through the engine feed.
+- Whether any instrument's flow combination clears the holdout on master's real bars. Most may not, and then the centre stays flat and says so. That is the honest outcome, not a defect.
+- Exchange holidays, which the clock does not know.
+
+### 242.5 Next
+
+The second half of step 3: P-3 (projected candles from one centre to the next, coloured by direction, ±1σ wicks, the ±2σ band shaded, a dashed "now" line and the session-close marker), P-4 (the coloured centre line in line and area views), the on-canvas source label of P-5, and P-6 (a kept strategy's entry, stop and target drawn on the projection).
