@@ -97,6 +97,7 @@
     "verify:signal-math": "cd ai_backend && python -m tests.test_signal_math",
     "verify:journal": "cd ai_backend && python -m tests.test_strategy_journal",
     "verify:health": "cd ai_backend && python -m tests.test_strategy_health",
+    "verify:trades": "cd ai_backend && python -m tests.test_trade_attribution",
     "verify:run-all": "cd ai_backend && python -m tests.test_run_all",
     "verify:engine-feed": "node scripts/verifyEngineFeed.cjs",
     "engine-feed": "node scripts/engineFeed.cjs",
